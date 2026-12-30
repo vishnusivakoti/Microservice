@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Badge,
@@ -18,7 +18,7 @@ import { categoryMeta } from '../../lib/categories'
 import { useFetch } from '../../lib/useFetch'
 import { money } from '../../lib/money'
 import { relativeTime } from '../../lib/dates'
-import { fetchBillersFull } from '../../api/billers'
+import { addBiller, fetchBillersFull, fetchPlans } from '../../api/billers'
 import {
   billFetch,
   billPayment,
@@ -35,6 +35,7 @@ import type {
   BillValidationResponse,
   Ccf1PreviewResponse,
   FetchInput,
+  PlanPullDetail,
 } from '../../api/types'
 import { ApiError } from '../../api/client'
 
@@ -77,6 +78,19 @@ export default function BillFlowPage() {
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [paying, setPaying] = useState(false)
   const [fetching, setFetching] = useState(false)
+  /** Explicit plan pick (null → the CU's RECOMMENDED plan is preselected). */
+  const [planChoice, setPlanChoice] = useState<string | null>(null)
+  /** Why the fee preview refused (guide §4: preview 400s without a fee block). */
+  const [feeError, setFeeError] = useState<string | null>(null)
+  const [newBillerId, setNewBillerId] = useState('')
+  const [addError, setAddError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [plansOpen, setPlansOpen] = useState(false)
+  const [planPull, setPlanPull] = useState<{
+    loading: boolean
+    rows: PlanPullDetail[]
+    error: string | null
+  }>({ loading: false, rows: [], error: null })
 
   const list: BillerDetail[] = useMemo(() => {
     const all = billers.data ?? []
@@ -107,6 +121,41 @@ export default function BillFlowPage() {
   const selectedValuePaise = paise(chosenOption?.amountValue)
   const amountPaise = billAmountPaise ?? selectedValuePaise
 
+  /* ------------------------------------------------------------- plans */
+
+  /** Plans the CU returned with the validation (guide §6 — DTH RECOMMENDED). */
+  const plans = useMemo(() => {
+    const infos = validation?.billerPlanResponseParam?.billerPlanInfo ?? []
+    return infos
+      .map((info) => {
+        const rows = info.planInfo ?? []
+        const pick = (name: string) =>
+          rows.find((r) => r.infoName === name)?.infoValue ?? ''
+        const rupees = pick('Plan_Amount_In_Rupees')
+        return {
+          type: info.planType,
+          Id: pick('Plan_Id'),
+          name: pick('Plan_Name') || pick('Plan_Id'),
+          amountPaise: /^\d+$/.test(rupees) ? Number(rupees) * 100 : null,
+        }
+      })
+      .filter((p) => p.Id !== '')
+  }, [validation])
+
+  /** Explicit choice wins; otherwise the CU's RECOMMENDED plan is preselected. */
+  const activePlan = useMemo(
+    () =>
+      plans.find((p) => p.Id === planChoice) ??
+      plans.find((p) => p.type === 'RECOMMENDED') ??
+      null,
+    [plans, planChoice],
+  )
+
+  /** What the customer pays: typed amount → selected plan → fetched bill. */
+  const reviewAmountPaise = paidAmount
+    ? Number(paidAmount)
+    : (activePlan?.amountPaise ?? billAmountPaise ?? selectedValuePaise ?? null)
+
   /* ------------------------------------------------------------ selection */
 
   function choose(id: string) {
@@ -116,7 +165,9 @@ export default function BillFlowPage() {
     setBill(null)
     setValidation(null)
     setFee(null)
+    setFeeError(null)
     setPaidAmount('')
+    setPlanChoice(null)
     setPaymentError(null)
     setPhase({ kind: 'form' })
   }
@@ -170,6 +221,9 @@ export default function BillFlowPage() {
     if (!validateForm()) return
 
     setPaymentError(null)
+    setFee(null)
+    setFeeError(null)
+    setPlanChoice(null)
     setPhase({ kind: 'fetching' })
     setFetching(true)
     try {
@@ -234,8 +288,8 @@ export default function BillFlowPage() {
       }
 
       setPhase({ kind: 'review' })
-      const landed = fetched ? paise(fetched.billerResponse?.billAmount) : null
-      if (landed) void refreshFee(detail.billerId, landed)
+      // the fee quote refreshes from one place — the review-amount effect
+      // below — so it always tracks the amount that will actually be charged.
     } catch (err) {
       setPaymentError(err instanceof ApiError ? err.message : 'Something went wrong.')
       setPhase({ kind: 'form' })
@@ -248,15 +302,30 @@ export default function BillFlowPage() {
     try {
       const preview = await ccf1Preview(biller, amount)
       setFee(preview)
-    } catch {
+      setFeeError(null)
+    } catch (err) {
+      // guide §4/P0: the preview now refuses (HTTP 400) when the biller has
+      // no usable <interchangeFeeCCF1> block — show the honest reason
+      // instead of the generic "preview unavailable" fallback.
       setFee(null)
+      setFeeError(err instanceof ApiError ? err.message : null)
     }
   }
+
+  /* The fee quote follows the amount that will actually be charged — typed
+     override, selected plan, then the fetched bill — one source of truth
+     (was: separate refresh calls on submit and per keystroke, which raced
+     the plan amount against the bill amount). */
+  useEffect(() => {
+    if (phase.kind !== 'review' || !detail || !reviewAmountPaise) return
+    // oxlint-disable-next-line react/set-state-in-effect -- async fee quote, setStates run after the HTTP round-trip
+    void refreshFee(detail.billerId, reviewAmountPaise)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase.kind, detail, reviewAmountPaise])
 
   function onPaidAmountChange(value: string) {
     const digits = value.replace(/[^\d]/g, '').slice(0, 12)
     setPaidAmount(digits)
-    if (digits && /^\d+$/.test(digits)) void refreshFee(detail!.billerId, Number(digits))
   }
 
   /* ------------------------------------------------------------ pay */
@@ -268,13 +337,29 @@ export default function BillFlowPage() {
     setPhase({ kind: 'paying' })
     setPaying(true)
     try {
+      // paidAmount only when it adds information: the retailer typed it, or
+      // the selected plan's amount differs from the fetched bill (same value
+      // → keep the builder's amountTags untouched, byte-compat).
+      const planOverride =
+        !paidAmount && activePlan?.amountPaise && activePlan.amountPaise !== billAmountPaise
+          ? String(activePlan.amountPaise)
+          : ''
+      const amountToSend = paidAmount || planOverride
       const generated: BillPaymentRequest = await generatePaymentRequest({
         billFetchRequest: buildFetchRequest() as never,
         billFetchResponse: { ...bill, billerId: detail.billerId },
         paymentMode: 'Cash',
-        ...(paidAmount ? { paidAmount } : {}),
+        ...(amountToSend ? { paidAmount: amountToSend } : {}),
       })
-      const payment = await billPayment(generated)
+      const payment = await billPayment({
+        ...generated,
+        // guide §6/§8: forward the selected plan exactly as Val&Pay!J3 —
+        // the backend copies planDetailsType into the propOrder-declared
+        // <planDetails> element; absent here → no element → legacy bytes.
+        ...(activePlan
+          ? { planDetailsType: { Id: activePlan.Id, type: activePlan.type } }
+          : {}),
+      })
       const ok = payment.responseCode === '000'
       let saved = false
       if (ok && payment.txnRefId) {
@@ -298,6 +383,45 @@ export default function BillFlowPage() {
   }
 
   /* ---------------------------------------------------------- renderers */
+
+  /* Guide §2: pull a biller into the MDM cache from the UI (14-char id). */
+  async function onAddBiller(e: React.FormEvent) {
+    e.preventDefault()
+    const id = newBillerId.trim()
+    if (id.length !== 14) {
+      setAddError('A biller ID is exactly 14 characters.')
+      return
+    }
+    setAdding(true)
+    setAddError(null)
+    try {
+      await addBiller(id)
+      toast(`Biller ${id} added from the MDM master`)
+      setNewBillerId('')
+      billers.reload()
+    } catch (err) {
+      setAddError(err instanceof ApiError ? err.message : 'This biller could not be added.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  /* Plan pull (GET /plan-pull/{billerId}) — 400-on-failure by legacy contract. */
+  async function openPlans() {
+    if (!detail) return
+    setPlansOpen(true)
+    setPlanPull({ loading: true, rows: [], error: null })
+    try {
+      const response = await fetchPlans(detail.billerId)
+      setPlanPull({ loading: false, rows: response.planDetails ?? [], error: null })
+    } catch (err) {
+      setPlanPull({
+        loading: false,
+        rows: [],
+        error: err instanceof ApiError ? err.message : 'Plan list unavailable.',
+      })
+    }
+  }
 
   if (billers.loading) {
     return (
@@ -346,9 +470,34 @@ export default function BillFlowPage() {
           </span>
         </div>
         {list.length === 0 ? (
-          <EmptyState icon="search" title="No biller configured yet">
-            Add a 14-character biller ID to this category in the BBPS service before paying.
-          </EmptyState>
+          <>
+            <EmptyState icon="search" title="No biller configured yet">
+              Add a 14-character biller ID below — it is pulled from the MDM
+              master and becomes payable immediately.
+            </EmptyState>
+            <form
+              className="stack"
+              style={{ maxWidth: 440 }}
+              onSubmit={onAddBiller}
+              noValidate
+            >
+              <Field
+                label="Biller ID"
+                name="newBillerId"
+                value={newBillerId}
+                error={addError ?? undefined}
+                placeholder="DELECTRICITY01"
+                onChange={(e) => {
+                  setNewBillerId(e.target.value.toUpperCase().slice(0, 14))
+                  setAddError(null)
+                }}
+                hint="Exactly 14 characters, as printed in the MDM master."
+              />
+              <Button kind="full" icon="plus" type="submit" loading={adding}>
+                Add biller from master
+              </Button>
+            </form>
+          </>
         ) : (
           <div className="biller-list">
             {list.map((b, i) => (
@@ -379,9 +528,14 @@ export default function BillFlowPage() {
         title={detail.billerName}
         sub={`${categoryName} · ${detail.billerId}`}
         extra={
-          <Button kind="secondary" icon="back" onClick={() => setSelectedId(null)}>
-            Change biller
-          </Button>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <Button kind="ghost" icon="receipt" type="button" onClick={openPlans}>
+              Plans
+            </Button>
+            <Button kind="secondary" icon="back" onClick={() => setSelectedId(null)}>
+              Change biller
+            </Button>
+          </div>
         }
       />
 
@@ -515,6 +669,39 @@ export default function BillFlowPage() {
             </div>
           ) : null}
 
+          {plans.length > 0 ? (
+            <div className="card" style={{ background: '#fff', boxShadow: 'none' }}>
+              <div className="card-head">
+                <h2>Choose a plan</h2>
+                <IconBox name="receipt" />
+              </div>
+              <div className="pills">
+                {plans.map((p) => {
+                  const active =
+                    activePlan != null && activePlan.Id === p.Id && activePlan.type === p.type
+                  return (
+                    <button
+                      key={`${p.type}-${p.Id}`}
+                      type="button"
+                      className={`pill${active ? ' active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => setPlanChoice(p.Id)}
+                    >
+                      {p.name}
+                      {p.amountPaise != null ? ` · ${money(p.amountPaise / 100)}` : ''}
+                      {` · ${p.type}`}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+                {activePlan
+                  ? `Plan ${activePlan.Id} (${activePlan.type}) is forwarded to the provider with this payment.`
+                  : 'Select the plan your customer wants — it is sent with the payment.'}
+              </p>
+            </div>
+          ) : null}
+
           {adhoc || exactness !== 'Exact' ? (
             <Field
               label="Amount to pay (paise)"
@@ -551,6 +738,8 @@ export default function BillFlowPage() {
                   <strong>{fee.totalAmount != null ? money(fee.totalAmount / 100) : '—'}</strong>
                 </div>
               </>
+            ) : feeError ? (
+              <Notice type="warn">{feeError}</Notice>
             ) : (
               <p className="muted" style={{ fontSize: 14 }}>
                 Fee preview unavailable — the final fee is confirmed by the provider when
@@ -571,7 +760,7 @@ export default function BillFlowPage() {
               type="submit"
               loading={paying}
             >
-              Pay {money(((paidAmount ? Number(paidAmount) : amountPaise ?? 0)) / 100)}
+              Pay {money((reviewAmountPaise ?? 0) / 100)}
             </Button>
           </div>
           <Button kind="ghost" type="button" onClick={() => setPhase({ kind: 'form' })}>
@@ -604,6 +793,10 @@ export default function BillFlowPage() {
             setBill(null)
             setValues({})
             setMobile('')
+            setPaidAmount('')
+            setPlanChoice(null)
+            setFee(null)
+            setFeeError(null)
             navigate('/app/transactions')
           }}
           onReceipt={() => setReceiptOpen(true)}
@@ -660,6 +853,71 @@ export default function BillFlowPage() {
               Close
             </Button>
           </div>
+        </Modal>
+      ) : null}
+
+      {plansOpen ? (
+        <Modal
+          title={`Plans · ${detail.billerName}`}
+          onClose={() => setPlansOpen(false)}
+          lg
+        >
+          {planPull.loading ? (
+            <div className="stack">
+              <Skeleton style={{ width: '100%', height: 18 }} />
+              <Skeleton style={{ width: '80%', height: 18 }} />
+              <Skeleton style={{ width: '60%', height: 18 }} />
+            </div>
+          ) : planPull.error ? (
+            <Notice type="warn">{planPull.error}</Notice>
+          ) : planPull.rows.length === 0 ? (
+            <EmptyState icon="search" title="No plans published">
+              The provider has not published plans for this biller yet.
+            </EmptyState>
+          ) : (
+            <div className="stack">
+              {planPull.rows.map((p, i) => (
+                <div
+                  key={`${p.planId ?? 'plan'}-${i}`}
+                  className="card"
+                  style={{ background: '#f7fbfd', boxShadow: 'none' }}
+                >
+                  <div className="lineitem">
+                    <span>Plan</span>
+                    <strong>{p.planDesc || p.planId || '—'}</strong>
+                  </div>
+                  <div className="lineitem">
+                    <span>Plan ID</span>
+                    <strong>{p.planId || '—'}</strong>
+                  </div>
+                  <div className="lineitem">
+                    <span>Amount</span>
+                    <strong>
+                      {p.amountInRupees && /^\d+(\.\d+)?$/.test(p.amountInRupees)
+                        ? money(Number(p.amountInRupees))
+                        : '—'}
+                    </strong>
+                  </div>
+                  <div className="lineitem">
+                    <span>Category</span>
+                    <strong>
+                      {[p.categoryType, p.categorySubType].filter(Boolean).join(' · ') || '—'}
+                    </strong>
+                  </div>
+                  <div className="lineitem">
+                    <span>Effective</span>
+                    <strong>
+                      {[p.effectiveFrom, p.effectiveTo].filter(Boolean).join(' → ') || '—'}
+                    </strong>
+                  </div>
+                  <div className="lineitem">
+                    <span>Status</span>
+                    <strong>{p.status || '—'}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </Modal>
       ) : null}
     </div>

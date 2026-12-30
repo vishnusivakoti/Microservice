@@ -35,6 +35,29 @@ export interface BillerSummary {
   inputParams: InputParam[] | null
 }
 
+/**
+ * Structured CCF1 fee block of GET /biller-info/{billerId} — remediation
+ * guide §5/P1 (2026-12-30): six doc fields as strings, doc order; `{}` when
+ * the biller carries no fee block (was legacy's whitespace string).
+ */
+export interface InterchangeFeeCCF1 {
+  feeCode?: string | null
+  feeDirection?: string | null
+  flatFee?: string | null
+  percentFee?: string | null
+  feeMinAmt?: string | null
+  feeMaxAmt?: string | null
+}
+
+/** Raw MDM detail behind GET /biller-info/{billerId} (open shape + fee block). */
+export interface BillerMdmInfo {
+  billerId?: string
+  billerName?: string
+  billerCategory?: string
+  interchangeFeeCCF1?: InterchangeFeeCCF1
+  [key: string]: unknown
+}
+
 /* --------------------------------------------------------- Bill fetch */
 
 export interface FetchInput {
@@ -92,6 +115,28 @@ export interface BillValidationRequest {
   inputParams: { input: FetchInput[] }
 }
 
+/** One planInfo row — plan catalogue keys (doc JSON 3233–3276): Plan_Id,
+ *  Plan_Name, Plan_Amount_In_Rupees. */
+export interface PlanInfoRow {
+  infoName: string
+  infoValue: string
+}
+
+/** One plan of billerPlanInfo: RECOMMENDED | CURATED | … + its rows. */
+export interface BillerPlan {
+  planType: string
+  planInfo: PlanInfoRow[] | null
+}
+
+/**
+ * Validation plan block — remediation guide §6: the DTH validation response
+ * carries the recommended plan here, and the payment must forward it as
+ * `planDetailsType { Id, type }` (backend copies it to <planDetails>).
+ */
+export interface BillerPlanResponseParam {
+  billerPlanInfo: BillerPlan[] | null
+}
+
 export interface BillValidationResponse {
   approvalRefNo: string | null
   responseCode: string
@@ -99,7 +144,31 @@ export interface BillValidationResponse {
   complianceCode: string | null
   complianceReason: string | null
   additionalInfo?: { info: { infoName: string; infoValue: string }[] } | null
-  billerPlanResponseParam?: unknown
+  billerPlanResponseParam?: BillerPlanResponseParam | null
+  errorInfo?: { error: ErrorEntry[] } | null
+}
+
+/* ---------------------------------------------------------- Plan pull */
+
+/** One plan row of GET /plan-pull/{billerId} (doc 3298–3320). */
+export interface PlanPullDetail {
+  planId: string | null
+  billerId: string | null
+  categoryType: string | null
+  categorySubType: string | null
+  /** String on the wire (legacy parity): "500.0" rupees. */
+  amountInRupees: string | null
+  planDesc: string | null
+  planAddnlInfo?: { paramTag: { paramName: string; paramValue: string }[] } | null
+  effectiveFrom: string | null
+  effectiveTo: string | null
+  status: string | null
+}
+
+/** GET /api/v1/billavenue/plan-pull/{billerId} — 400 on failure (legacy no-catch). */
+export interface PlanPullResponse {
+  responseCode: string | null
+  planDetails: PlanPullDetail[] | null
   errorInfo?: { error: ErrorEntry[] } | null
 }
 

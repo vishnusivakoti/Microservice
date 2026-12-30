@@ -336,5 +336,22 @@ at 11:19–11:24 UTC, each `000 Successful`; all later attempts reconciled `FAIL
    The plan fragment is now forwarded, so the request matches `Val&Pay!F3`.
 3. **CU entitlements pending at BillAvenue:** MNP `MP002`, plans `FP009`,
    prepaid-validation `PR001`.
-4. **Frontend:** the UI does not yet send `planDetailsType` (backend accepts and forwards it);
-   `addBiller()` has no UI caller; no plan-pull wiring in `frontend/src`.
+4. ~~**Frontend:** the UI does not yet send `planDetailsType` (backend accepts and forwards it);
+   `addBiller()` has no UI caller; no plan-pull wiring in `frontend/src`.~~
+   ✅ **CLOSED 2026-12-30 (frontend alignment, verified live):**
+   * `BillFlowPage` now renders a **plan chooser** from the validation response
+     (`billerPlanResponseParam.billerPlanInfo` — `Plan_Id`/`Plan_Name`/`Plan_Amount_In_Rupees`),
+     preselects the `RECOMMENDED` plan, drives the pay amount from it, and sends
+     `planDetailsType { Id, type }` on `bill-payment`. **Wire proof:** browser-driven DTH payment
+     txn `CC016364BAAG00087767` → stored `raw_request` contains
+     `<planDetails><Id>123</Id><type>RECOMMENDED</type></planDetails>` in the doc's position
+     (after `billerResponse`, before `paymentRefId`), `paymentRefId` = linked validation id,
+     amount `12300`, no client CCF1.
+   * **`addBiller()` UI caller:** the empty biller-list state now has a 14-character-ID form →
+     `POST /biller-info/add` → toast + list reload.
+   * **Plan-pull wired:** a **Plans** action in the bill-flow page head → `GET /plan-pull/{billerId}`
+     modal. UAT dummies answer `400 PP005 No Data found!` (legacy no-catch contract) and the modal
+     shows that message verbatim — correct behaviour, not a UI bug.
+   * Fee preview refusals (guide §4 `CCF1 configuration unavailable …`) are surfaced verbatim in
+     the fee card instead of the generic "preview unavailable" fallback.
+   * Frontend checks: `npm run lint` (oxlint) 0 errors, `npm run build` (tsc + vite) 0 errors.
