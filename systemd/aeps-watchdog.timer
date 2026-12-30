@@ -1,0 +1,10 @@
+[Unit]
+Description=Run AEPS watchdog every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=1min
+Unit=aeps-watchdog.service
+
+[Install]
+WantedBy=timers.target

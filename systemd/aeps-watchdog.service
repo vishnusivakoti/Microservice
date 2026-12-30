@@ -1,0 +1,11 @@
+[Unit]
+Description=AEPS health probe (Phase 0b watchdog)
+After=network.target docker.service
+
+[Service]
+Type=oneshot
+User=ec2-user
+# AEPS has no actuator — /api/pid/options is fully local (PidController:78-87)
+Environment=WATCHDOG_HEALTH_URL=http://127.0.0.1:8081/api/pid/options
+Environment=WATCHDOG_MATCH=rdPorts
+ExecStart=/home/ec2-user/Microservices/scripts/watchdog.sh

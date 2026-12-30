@@ -1,0 +1,22 @@
+# --- secrets: never committed ---
+docker/.env
+docker/config/*
+!docker/config/.gitkeep
+
+# --- runtime output ---
+logs/*
+!logs/.gitkeep
+backups/
+
+# --- build artifacts ---
+target/
+*.jar
+!services/**/src/**   # keep future service sources; jars still ignored above
+!docker/app/.gitkeep  # jar staging dir (deploy.sh) — the dir stays, jars ignored
+
+# --- IDE / OS ---
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

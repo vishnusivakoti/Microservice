@@ -1,0 +1,2 @@
+# keep this folder — scripts/deploy.sh stages billavenue-integration.jar here
+# before `docker compose build` (jars themselves are git-ignored)

@@ -1,0 +1,2 @@
+# keep this folder — docker bind-mount target for container logs
+# (bbps container writes /app/logs/billavenue.log → this folder on the host)

@@ -1,0 +1,109 @@
+# ============================================================
+# Microservices platform — Phase 0 (BBPS) + Phase 0b (AEPS)
+# File   : Microservices/docker/docker-compose.yml
+# Run    : docker compose up -d bbps aeps   (from this directory)
+# Build  : docker compose build bbps aeps   (or scripts/deploy.sh build <svc>)
+#
+# OLD MONOLITH SOURCE IS READ-ONLY:
+#   scripts/deploy.sh copies the prebuilt jar FROM
+#   ../../BBPS_UPDATED/BBPS-BACKEND/target/ into docker/app/ before building
+#   (D9 Option A — no in-container Maven: t3.micro has no RAM for a build).
+#   Nothing in BBPS_UPDATED is ever written to by us. AEPS jar is staged
+#   from the EC2 host (no local build; AEPS source is read-only too).
+#
+# Config comes from docker/.env (git-ignored; copy .env.example → .env and
+# fill it). Compose REFUSES to start until every required var is set (:?).
+# ============================================================
+name: microservices
+
+services:
+  bbps:
+    build:
+      # Option A (D9): COPY-only image build — jar staged by deploy.sh
+      context: .
+      dockerfile: bbps.Dockerfile
+
+    image: microservices/bbps:phase0
+    container_name: bbps
+    restart: unless-stopped                  # survives crashes + EC2 reboots
+
+    # 127.0.0.1 only — public traffic arrives via nginx (host nginx in Phase 0,
+    # compose edge nginx from Phase 1)
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    # lets the container reach Postgres running on the host (Phase 0) and,
+    # later, other host services (AEPS jar on :8081 during Phase 0b)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    environment:
+      # application-prod.properties uses explicit ${BILLAVENUE_*} placeholder
+      # names — no relaxed-binding guesswork for the dashed keys
+      SPRING_PROFILES_ACTIVE: prod
+      # DB: host PG via docker bridge (default can be overridden in .env)
+      SPRING_DATASOURCE_URL: '${SPRING_DATASOURCE_URL:-jdbc:postgresql://host.docker.internal:5432/bbpsdb}'
+      SPRING_DATASOURCE_USERNAME: '${SPRING_DATASOURCE_USERNAME:?set in docker/.env - source application.properties line 27}'
+      SPRING_DATASOURCE_PASSWORD: '${SPRING_DATASOURCE_PASSWORD:?set in docker/.env - source application.properties line 28}'
+      # BillAvenue envelope (all required — values copied from old application.properties)
+      BILLAVENUE_AGENT_ID: '${BILLAVENUE_AGENT_ID:?set in docker/.env - source application.properties line 7}'
+      BILLAVENUE_ACCESS_CODE: '${BILLAVENUE_ACCESS_CODE:?set in docker/.env - source application.properties line 8}'
+      BILLAVENUE_WORKING_KEY: '${BILLAVENUE_WORKING_KEY:?set in docker/.env - source application.properties line 9}'
+      BILLAVENUE_INSTITUTE_ID: '${BILLAVENUE_INSTITUTE_ID:?set in docker/.env - source application.properties line 10}'
+      BILLAVENUE_IV: '${BILLAVENUE_IV:?set in docker/.env - source application.properties line 11}'
+      BILLAVENUE_BASE_URL: '${BILLAVENUE_BASE_URL:-https://stgapi.billavenue.com/billpay}'
+      # app secrets (JWT for auth endpoints; PAN/Aadhaar field encryption)
+      JWT_SECRET: '${JWT_SECRET:?set in docker/.env - source application.properties line 38}'
+      ENCRYPTION_SECRET_KEY: '${ENCRYPTION_SECRET_KEY:?set in docker/.env - source application.properties line 42}'
+      # logs land in the bind-mounted host folder below (replaces prod default /var/log/...)
+      LOGGING_FILE_NAME: /app/logs/billavenue.log
+
+    volumes:
+      # host-visible logs: Microservices/logs/billavenue.log
+      - ../logs:/app/logs
+
+    networks:
+      - edge                             # public-facing services (has Internet egress to BillAvenue)
+
+  aeps:
+    # ---- Phase 0b: AEPS (PaySprint relay), containerized 2026-12-26 ----
+    # Same COPY-only pattern as bbps (D9): jar staged into docker/app/ by
+    # the operator (no local AEPS build — its source tree is read-only).
+    build:
+      context: .
+      dockerfile: aeps.Dockerfile
+
+    image: microservices/aeps:phase0
+    container_name: aeps
+    restart: unless-stopped
+
+    # 127.0.0.1 only — public traffic arrives via host nginx (Phase 0/0b),
+    # compose edge nginx from Phase 1
+    ports:
+      - "127.0.0.1:8081:8081"
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    environment:
+      # ONLY the DB location changes vs the jar's baked application.properties
+      # (line 45 = 127.0.0.1:5432/aepsdb — inside a container that must be
+      # host.docker.internal). Username/password (lines 46-47) overridden with
+      # the SAME values for consistency. PaySprint config stays baked in the
+      # jar: Phase 0b = zero behavior change (secrets-out-of-properties is
+      # part of the BBPS rewrite, not this).
+      SPRING_DATASOURCE_URL: '${AEPS_SPRING_DATASOURCE_URL:?set in docker/.env - source AEPS application.properties line 45}'
+      SPRING_DATASOURCE_USERNAME: '${AEPS_SPRING_DATASOURCE_USERNAME:?set in docker/.env - source AEPS application.properties line 46}'
+      SPRING_DATASOURCE_PASSWORD: '${AEPS_SPRING_DATASOURCE_PASSWORD:?set in docker/.env - source AEPS application.properties line 47}'
+
+    # no log volume: AEPS properties target no log file (host jar used
+    # nohup > aeps.log) — container equivalent is `docker logs aeps`
+
+    networks:
+      - edge
+
+networks:
+  # edge = services reachable through nginx (Phase 1 adds nginx here).
+  # NOT internal:true — bbps needs outbound HTTPS to stgapi.billavenue.com.
+  # A separate internal network (services + PG only) arrives with Phase 1.
+  edge: {}

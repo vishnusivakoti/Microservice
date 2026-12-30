@@ -1,0 +1,1 @@
+{"success":true,"message":"Bill fetched successfully","data":{"responseCode":"001","requestId":"9S8ZUL88IW7L6I2DH6BPLEMXYG063601842","inputParams":null,"billerResponse":null,"additionalInfo":null,"errorInfo":{"error":[{"errorCode":"E001","errorMessage":"Mobile number required"}]}},"error":null}

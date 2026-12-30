@@ -1,0 +1,4 @@
+# bash scripts must be LF — EC2 bash fails on CRLF (Windows checkout default)
+*.sh text eol=lf
+*.yml text eol=lf
+*.md text eol=lf

@@ -1,0 +1,1684 @@
+--- page 1 ---
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+PREPAID RECHARGE API 
+Version 2.4.1 
+ 
+ 
+The APIs mentioned in this document offer recharge option under category – Mobile Prepaid.  
+This document is BillAvenue API integration document. 
+
+--- page 2 ---
+2 
+ 
+ 
+ 
+Version Control 
+Version Date Changes Created by Approved by 
+1.0 21 Nov 2018 Original Document. BillAvenue BillAvenue 
+1.5 18 July 2024 JSONs added for all the APIs. Aditi Toke Pramod Sharma 
+2.0 19 July 2024 Test Data table added in Bill Payment API. Aditi Toke Akshayraj Dileeprajan Pramod Sharma 
+2.1 19 Sept 2024 “Location/Circle Information” added. Aditi Toke Pramod Sharma 
+2.2 21 Nov 2024 
+1. Encryption/Decryption details added 
+2. Padding scheme and IV (Initialization 
+Vector), details added. 
+3. Under Biller Info API note added. 
+4. Awaited Transactions action added. 
+Anagha Mestry 
+Aman Vardia Pramod Sharma 
+2.3 19 Jun 2025 
+1. Payment channel wise supported payment 
+modes for AGT, INT and MOB added. 
+2. API Message Exchange added. 
+3. APIs Authentication added. 
+4. Encryption of request for API calls 
+5. XML and JSON Payment Request and 
+response added. 
+6. Deposit enquiry API added. 
+Anagha Mestry Ashwini Sonawane 
+2.4 04 Jul 2025 
+1. API Authentication section removed 
+2. Encryption of request for API calls section 
+removed. 
+3. The tags additionalInfo and billResponse 
+was present JSON Request and Response, 
+so we changed the sample. 
+Anagha Mestry Ashwini Sonawane Pramod Sharma 
+2.4.1 14 Jul 2025 1. Push refund notification API format added Anagha Mestry Ashwini Sonawane Pramod Sharma 
+--- page 3 ---
+3 
+ 
+ 
+ 
+Statement of Confidentiality 
+ 
+This document contains information that is proprietary and confidential to Infibeam Avenues Limited which 
+shall not be disclosed, transmitted, or duplicated, used in whole or in part for any purpose other than its 
+intended purpose. Any use or disclosure in whole or in part of this information without the express written 
+permission of Infibeam Avenues Ltd is prohibited. Any other company and product names mentioned are 
+used for identification purposes only, and may be trademarks of their respective owners. 
+--- page 4 ---
+4 
+ 
+ 
+ 
+Table of Contents 
+Version Control ................................................................................................................................. 2 
+Statement of Confidentiality ............................................................................................................ 3 
+Overview of Prepaid Recharge API .................................................................................................. 7 
+Payment channels supported by BillAvenue: .................................................................................. 8 
+API Message Exchange ..................................................................................................................... 9 
+BillAvenue Prepaid Recharge API ................................................................................................... 10 
+1. Biller Info API..................................................................................................................... 11 
+1.1. XML Endpoint .................................................................................................................... 11 
+1.2. XML Request ..................................................................................................................... 11 
+1.3. XML Response ................................................................................................................... 12 
+1.4. JSON Endpoint ................................................................................................................... 14 
+1.5. JSON Request .................................................................................................................... 14 
+1.6. JSON Response .................................................................................................................. 14 
+1.7. Request Parameters .......................................................................................................... 17 
+1.8. Response Parameters ....................................................................................................... 18 
+2. Mobile Number Port API (OPTIONAL) ............................................................................... 20 
+2.1. XML Endpoint .................................................................................................................... 20 
+2.2. XML Request ..................................................................................................................... 20 
+2.3. XML Response ................................................................................................................... 20 
+2.4. JSON Endpoint................................................................................................................... 21 
+2.5. JSON Request .................................................................................................................... 21 
+2.6. JSON Response .................................................................................................................. 21 
+3. Recharge Plan API (Optional) ............................................................................................ 22 
+3.1. XML Endpoint .................................................................................................................... 22 
+--- page 5 ---
+5 
+ 
+ 
+3.2. XML Request ..................................................................................................................... 22 
+3.3. XML Response ................................................................................................................... 23 
+3.4. JSON Endpoint................................................................................................................... 24 
+3.5. JSON Request .................................................................................................................... 24 
+3.6. JSON Response .................................................................................................................. 24 
+3.7. Request Parameters .......................................................................................................... 25 
+3.8. Response Parameters ....................................................................................................... 25 
+4. Prepaid Recharge Validation API (OPTIONAL) .................................................................. 26 
+4.1. XML Endpoint .................................................................................................................... 26 
+4.2. XML Request ..................................................................................................................... 26 
+4.3. XML Response ................................................................................................................... 27 
+4.4. JSON Endpoint................................................................................................................... 27 
+4.5. JSON Request .................................................................................................................... 27 
+4.6. JSON Response .................................................................................................................. 27 
+4.7. Request Parameters .......................................................................................................... 28 
+4.8. Response Parameters ....................................................................................................... 28 
+4.9. Testing Data for Dummy Response: ................................................................................. 28 
+4.10. Dummy Status URL ........................................................................................................... 29 
+4.11. Payment API Test data ...................................................................................................... 29 
+5. Bill Payment API ................................................................................................................ 30 
+5.1. XML Endpoint .................................................................................................................... 30 
+5.2. XML Request ..................................................................................................................... 30 
+5.3. XML Response ................................................................................................................... 32 
+5.4. JSON Endpoint................................................................................................................... 32 
+5.5. JSON Request .................................................................................................................... 32 
+5.6. JSON Response .................................................................................................................. 34 
+--- page 6 ---
+6 
+ 
+ 
+5.7. Failure Response ............................................................................................................... 34 
+5.8. Test Data ........................................................................................................................... 35 
+5.9. Location/Circle Information .............................................................................................. 35 
+5.10. Request Parameters .......................................................................................................... 35 
+5.11. Response Parameters ....................................................................................................... 37 
+6. Transaction Status API ....................................................................................................... 38 
+6.1. XML Endpoint .................................................................................................................... 38 
+6.2. XML Request ..................................................................................................................... 38 
+6.3. XML Response ................................................................................................................... 38 
+6.4. JSON Endpoint................................................................................................................... 39 
+6.5. JSON Request .................................................................................................................... 39 
+6.6. JSON Response .................................................................................................................. 39 
+6.7. Response Parameters ....................................................................................................... 40 
+7. Deposit Enquiry API .......................................................................................................... 41 
+7.1. XML Endpoint .................................................................................................................... 41 
+7.2. XML Request ..................................................................................................................... 41 
+7.3. Request Parameters .......................................................................................................... 41 
+7.4. XML Response ................................................................................................................... 42 
+7.5. Negative Deposit Enquiry XML Response: ........................................................................ 42 
+7.6. JSON Endpoint................................................................................................................... 43 
+7.7. JSON Request .................................................................................................................... 43 
+7.8. JSON Response .................................................................................................................. 43 
+8. Push Notification Response format .................................................................................. 44 
+8.1. Push Refund JSON API Request: ....................................................................................... 44 
+ 
+--- page 7 ---
+7 
+ 
+ 
+Overview of Prepaid Recharge API 
+BillAvenue is extending its services to offer Mobile Prepaid Recharges on same platform. For ease of 
+integration, we have ensured that our existing partner Agent Institutions would not require any 
+additional changes for processing the mobile recharge payments. 
+As mobile recharges are ad hoc payments we have exposed Recharge Plan API as a value-added 
+service through which current plans via different operators can be displayed to the customer. This 
+lowers declines and wrong recharge processing counts. 
+Required configuration for each mobile prepaid biller can be fetched through our system using the 
+Biller Info API call which will return master configuration for each biller. Basis which required input 
+could be collected by the Agent Institutions and recharge could be processed via Bill Payment API. 
+Each API max timeout defined in system is of 300 (+/- 15) seconds of tolerance. 
+Following is overview of request flow in BillAvenue for Mobile Prepaid Recharges: 
+Prepaid Recharge Payment Leg: 
+ 
+  
+
+--- page 8 ---
+8 
+ 
+ 
+Payment channels supported by BillAvenue: 
+Customers will be able to perform transactions using AGT, INT, MOB payment channels. 
+SR 
+No Payment Mode 
+Payment Channels 
+INT MOB AGT 
+1 Cash N N Y 
+2 Internet Banking Y Y N 
+3 Credit Card Y Y Y 
+4 Debit Card Y Y Y 
+5 Prepaid Card Y Y Y 
+6 IMPS Y Y Y 
+7 NEFT Y Y Y 
+8 UPI Y Y Y 
+9 Wallet Y Y Y 
+10 AEPS N Y Y 
+11 Act Transfer N N N 
+12 Bharat QR N Y Y 
+13 USSD N Y N 
+Kindly note that, as per NPCI guidelines, NEFT and IMPS payment modes are no longer active.  
+This applies to all channels. Payment mode should exactly match what the customer selects.  
+AI should pass no other payment mode. 
+For Example: 
+If the customer is doing payment for a prepaid recharge and he/she selects the  
+payment mode as "UPI," then AI should have to pass payment mode as it is. 
+  
+  
+--- page 9 ---
+9 
+ 
+ 
+API Message Exchange  
+All API's accept POST parameters, which are sent over HTTPS. To ensure data authenticity and  
+prevent any kind of tampering, we accept data and send data in encrypted format. The encryption  
+key is Agent Institution specific and each Agent Institution is requested to use the given set of access  
+code and working key for API communication.  
+Agent Institution's needs to develop APIs in the suggested format and then post the following parameters: 
+1. accessCode (provided by BillAvenue) 
+2. requestId (Alphanumeric 35 characters unique ID)  
+Format: <random characters of length 27>;  
+<YDDDhhmm> where Y will be the last digit of the current year,  
+DDD – the nth day of the current year, hh will be in 24-hour format, followed by mm in minutes. 
+3. encRequest (encrypted XML request) 
+4. ver (fixed version value 1.0) 
+5. instituteId (provided by BillAvenue) 
+6. Algorithm Advanced Encryption Standard (AES) 
+7. Cipher Mode Cipher block chaining(CBC) 
+8. Padding PKCS5Padding 
+9. IV is confidential and can be shared separately 
+Note: Any amount mentioned in the API request / response are in paise. So, Agent Institutions  
+are requested to pass the converted values accordingly. 
+  
+--- page 10 ---
+10 
+ 
+ 
+BillAvenue Prepaid Recharge API  
+The BillAvenue's Prepaid Recharge API is designed to enable billers to manage mobile recharge services.  
+Biller can get API Request and Response in XML, JSON format including errors. 
+1. Biller Info API - The API fetches information of Biller that are registered.  
+Staging API URL - https://stgapi.billavenue.com/billpay/extMdmCntrl/mdmRequestNew/xml 
+2. Mobile Number Port API - This API helps the Agent Institutions to register any customer complaint. 
+Staging API URL - https://stgapi.billavenue.com/billpay/extMnp/mnpRequest/xml 
+3. Recharge Plan API - This API returns recharge plan details based on operator and circle passed by  
+the end user. 
+Staging API URL - https://stgapi.billavenue.com/billpay/extFetchPlans/fetchPlansRequest/xml 
+4. Prepaid Recharge Validation API - This API verify the selected recharge plan amount for operator  
+Staging API URL - https://stgapi.billavenue.com/billpay/prepaidRechargeValidation/ 
+prepaidRechargeValidationRequest/xml 
+5. Bill Payment API - Once the Agent Institution has successfully processed/collected the recharge amount  
+API should be invoked to process recharge. 
+Staging API URL - https://stgapi.billavenue.com/billpay/extBillPayCntrl/billPayRequest/xml 
+6. Transaction Status API - This API fetches status information of any transaction based on its txnRefId or  
+customer mobile number. 
+Staging API URL - https://stgapi.billavenue.com/billpay/transactionStatus/fetchInfo/xml 
+7. Deposit Enquiry API - This API can be utilized to fetch the information of the deposits made for a  
+particular agent. 
+Staging API URL - https://stgapi.billavenue.com/billpay/enquireDeposit/fetchDetails/xml 
+ 
+ 
+  
+--- page 11 ---
+11 
+ 
+ 
+1. Biller Info API 
+Biller Info API call return master configuration for the billers. Key configurations like Biller Id, 
+Input Parameters, Data Type of Input Parameters, etc. are returned in this API call.  
+It is recommended that all partners Agent Institution keep this information cached in their 
+database for validation and payment request processing. 
+This API can be invoked once a day and any modification in the biller configuration can be 
+updated in incremental manner on basis of Biller Id passed in response. 
+Following are the standard post parameters required to be passed in this API call: 
+a) accessCode: Will be provided after AI registration. 
+b) encRequest: encrypted xml request. 
+c) requestId: 35 (min-max) length, alphanumeric, should be unique. 
+d) instituteId: Will be provided after AI registration. 
+e) ver: 1.0 default. 
+Sample request and response XML’s mentioned in this document need to be encrypted 
+and posted as encRequest parameter whereas, you can retrieve the XML response post 
+decryption of encrypted response returned from our system. 
+f) Algorithm Advanced Encryption Standard (AES) 
+g) Cipher Mode Cipher block chaining(CBC) 
+h) Padding: PKCS5Padding 
+i) IV: is confidential and can be shared separately 
+Note: For awaited transactions, AI should hold the customer's funds at its end and raise status  
+check API after 15 min of payment initiation.  
+ 
+TYPE: POST 
+1.1. XML Endpoint  
+https://stgapi.billavenue.com/billpay/extMdmCntrl/mdmRequestNew/xml?accessCode=A
+BC&encRequest=XYZ&requestId=123&ver=1.0&instituteId=AB01 
+ 
+1.2. XML Request 
+<?xml version="1.0" encoding="UTF-8"?> 
+<billerInfoRequest> 
+<billerId>BILAVAIRTEL001</billerId> 
+</billerInfoRequest>  
+  
+--- page 12 ---
+12 
+ 
+ 
+1.3. XML Response 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<billerInfoResponse> 
+<responseCode>000</responseCode> 
+<biller> 
+<billerId>BILAVAIRTEL001</billerId> 
+<billerName>AIRTEL</billerName> 
+<billerCategory>Mobile Prepaid</billerCategory> 
+<billerAdhoc>true</billerAdhoc> 
+<billerCoverage>Ind</billerCoverage> 
+<billerFetchRequiremet>NOT_SUPPORTED</billerFetchRequiremet> 
+<billerPaymentExactness>Exact</billerPaymentExactness> 
+<billerSupportBillValidation>OPTIONAL</billerSupportBillValidation> 
+<supportPendingStatus>No</supportPendingStatus> 
+<supportDeemed>No</supportDeemed> 
+<billerTimeout></billerTimeout> 
+<billerInputParams> 
+<paramInfo> 
+<paramName>Mobile Number</paramName> 
+<dataType>NUMERIC</dataType> 
+<isOptional>true</isOptional> 
+<minLength>10</minLength> 
+<maxLength>10</maxLength> 
+<visibility>true</visibility> 
+</paramInfo> 
+<paramInfo> 
+<paramName>Location</paramName> 
+<dataType>ALPHANUMERIC</dataType> 
+<isOptional>true</isOptional> 
+<minLength>3</minLength> 
+<maxLength>20</maxLength> 
+<visibility>true</visibility> 
+</paramInfo> 
+</billerInputParams> 
+<billerAdditionalInfo/> 
+<billerAmountOptions>BASE_BILL_AMOUNT</billerAmountOptions> 
+<billerPaymentModes>NEFT, ACCOUNT TRANSFER, CASH, BHARAT QR, PREPAID 
+CARD, WALLET, INTERNET BANKING, DEBIT CARD, AEPS, UPI</billerPaymentModes> 
+<billerDescription></billerDescription> 
+<rechargeAmountInValidationRequest>OPTIONAL</rechargeAmountInValidationRequest> 
+<billerPaymentChannels> 
+--- page 13 ---
+13 
+ 
+ 
+<paymentChannelInfo> 
+<paymentChannelName>MOBB</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>AGT</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>INTB</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>ATM</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>POS</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>INT</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>BNKBRNCH</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>MPOS</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>BSC</paymentChannelName> 
+--- page 14 ---
+14 
+ 
+ 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>KIOSK</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+<paymentChannelInfo> 
+<paymentChannelName>MOB</paymentChannelName> 
+<minAmount>0</minAmount> 
+<maxAmount>0</maxAmount> 
+</paymentChannelInfo> 
+</billerPaymentChannels> 
+<billerAdditionalInfoPayment/> 
+<planAdditionalInfo/> 
+<planMdmRequirement>NOT_SUPPORTED</planMdmRequirement> 
+<billerPlanResponseParams/> 
+</biller> 
+</billerInfoResponse> 
+ 
+1.4. JSON Endpoint 
+https://stgapi.billavenue.com/billpay/extMdmCntrl/mdmRequestNew/json?accessCode=A
+BC&encR equest=XYZ&requestId=123&ver=1.0&instituteId=AB01 
+ 
+1.5. JSON Request 
+{ 
+"billerId":  
+[ 
+"BILAVAIRTEL001" 
+] 
+} 
+ 
+1.6. JSON Response 
+{ 
+"responseCode": 
+"000", "biller":  
+[ 
+{ 
+"billerId": 
+"BILAVAIRTEL001", 
+"billerName": "AIRTEL", 
+--- page 15 ---
+15 
+ 
+ 
+"billerCategory": "Mobile Prepaid", 
+"billerAdhoc": "true", 
+"billerCoverage": "Ind", 
+"billerFetchRequiremet": "NOT_SUPPORTED", 
+"billerPaymentExactness": "Exact", 
+"billerSupportBillValidation": "OPTIONAL", 
+"billerInputParams":  
+[ 
+{ 
+"paramsList":  
+[ 
+{ 
+"paramName": "Mobile Number", 
+"dataType": "NUMERIC", "isOptional": "true", 
+"minLength": "10", 
+"maxLength": "10", "visibility": "true" 
+}, 
+{ 
+"paramName": "Location",  
+"dataType": "ALPHANUMERIC", 
+"isOptional": "true",  
+"minLength": "3", 
+"maxLength": "20",  
+"visibility": "true" 
+} 
+] 
+} 
+], 
+"billerAmountOptions": "BASE_BILL_AMOUNT", 
+"billerPaymentModes": "NEFT, ACCOUNT TRANSFER, CASH, BHARAT QR, PREPAID 
+CARD, WALLET, INTERNET BANKING, DEBIT CARD, AEPS, UPI", 
+"rechargeAmountInValidationRequest":"OPTIONAL", 
+"billerDescription": "", 
+"supportPendingStatus": "No", 
+"supportDeemed": "No",  
+"billerTimeout": "",  
+"billerPaymentChannels":  
+[ 
+{ 
+"paymentChannelList":  
+[ 
+{ 
+"paymentChannelName": "MOBB", 
+"minAmount": "0", 
+--- page 16 ---
+16 
+ 
+ 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "AGT", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "INTB", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "ATM", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "POS", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "INT", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "BNKBRNCH", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "MPOS", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "BSC", 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "KIOSK", 
+--- page 17 ---
+17 
+ 
+ 
+"minAmount": "0", 
+"maxAmount": "0" 
+}, 
+{ 
+"paymentChannelName": "MOB", 
+"minAmount": "0", 
+"maxAmount": "0" 
+} 
+] 
+} 
+], 
+"billerAdditionalInfo":  
+[ 
+{} 
+], 
+"billerAdditionalInfoPayment":  
+[ 
+{} 
+], 
+"planAdditionalInfo": [ 
+{} 
+], 
+"planMdmRequirement": "NOT_SUPPORTED",  
+"billerPlanResponseParams":  
+[ 
+{} 
+] 
+} 
+], 
+"errorInfo": [] 
+} 
+ 
+1.7. Request Parameters 
+ 
+XML Element Description Required 
+<billerInfoRequest> Root tag for fetch Biller Info. Mandatory 
+<billerId> Specific Biller Id’s can be passed in the request. Conditional 
+ 
+  
+--- page 18 ---
+18 
+ 
+ 
+1.8. Response Parameters 
+ 
+XML Element Description Required 
+<responseCode> Code for success or failure of a request. Mandatory 
+<errorInfo> If the request validation failure occurs details of error is returned in this block. Conditional 
+<error> Description of error if any Conditional 
+<errorCode> System generated error code in case error occurs.  
+<errorMessage> A brief description of error code. Conditional 
+<biller> Each biller tag consists of master configuration for the specified biller. Conditional 
+<billerId> Unique alphanumeric code to identify each biller in the system. Mandatory 
+<billerName> Biller name as registered in the system. Mandatory 
+<billerCategory> Category under which a biller falls e.g. Mobile Prepaid Mandatory 
+<billerAdhoc> 
+Describes if the biller accepts Ad-hoc amount payments. 
+(billerAdhoc = true along with billerFetchRequiremet = 
+MANDATORY enables the billerPaymentExactness of the 
+biller) 
+Mandatory 
+<billerCoverage> Coverage of the Biller, i.e., National, State/UT, City/District Mandatory 
+<billerFetchRequiremet> Indicates if the Biller allows Bill Fetch or not – possible values are MANDATORY, OPTIONAL, NOT_SUPPORTED. Mandatory 
+<billerPaymentExactness> 
+Indicates if the Biller (having Mandatory Bill Fetch) 
+allows exact payment or not – possible values 
+are Exact, Exact and above, Exact and below. 
+Conditional 
+<billerSupportBillValidation> 
+Indicates if the Biller allows Bill Validation or not – 
+possible values are MANDATORY, OPTIONAL, 
+NOT_SUPPORTED. 
+Mandatory 
+<supportPendingStatus> 
+Flag indicating if a biller supports pending status or not. 
+Its values can be Yes or No. This is utilized by the CU and 
+BOU. 
+Conditional 
+<supportDeemed> 
+Flag indicating if a biller supports deemed success or 
+not. Its values can be Yes or No.This is utilized by the 
+CU and BOU. 
+Optional 
+<billerTimeout> Final Timeout of the Biller in minutes, which supports Pending Status.This is utilized by the CU and BOU. Optional 
+<billerInputParams> List of customer parameters required by a biller for processing the request. Mandatory 
+<paramInfo> Configuration of each input parameter is defined in this block. Mandatory 
+<paramName> Customer input parameter name. Mandatory 
+<dataType> Allowed data type. Its value could be NUMERIC or ALPHANUMERIC Mandatory 
+<isOptional> Specifies whether customer input is mandatory or optional. Mandatory 
+--- page 19 ---
+19 
+ 
+ 
+<minLength> Minimum length of input for validation if specified by biller. Default value is 0. Conditional 
+<maxLength> Maximum length of input for validation if specified by biller. Default value is 0. Conditional 
+<regEx> 
+Regular expression (RegEx) is a string of characters 
+representing permissible values of the customer 
+parameters for a biller. 
+Conditional 
+<visibility> Visibility of the customer parameter in COU/AIs front-end screen. Conditional 
+<values> Default (possible) values list against a Customer Parameter Conditional 
+<billerAmountOptions> Applicable for post-paid bill payment to depict acceptable combination of amount options. Conditional 
+<billerPaymentModes> Payment mode supported by the biller. Mandatory 
+<billerDescription> A brief description about biller if any. Conditional 
+<rechargeAmountInValidati 
+onRequest> 
+Valid if bill validation is supported to identify if amount 
+shall be passed along with customer inputs. Conditional 
+<billerPaymentChannels> Payment channel details of the Biller Mandatory 
+<billerAdditionalInfoPayment> Additional information details provided by the Biller Conditional 
+<planAdditionalInfo> Plan Additional information details provided by the Biller. This is available for billers supporting Plan MDM Optional 
+<billerAdditionalInfo> Additional information details provided by the Biller. Conditional 
+<planMdmRequirement> 
+Flag indicating whether Plan MDM is applicable for the 
+biller or not. 
+MANDATORY/OPTIONAL/NOT_SUPPORTED. 
+Optional 
+  
+--- page 20 ---
+20 
+ 
+ 
+2. Mobile Number Port API (OPTIONAL) 
+This Mobile number portability (MNP) API returns operator and circle details.  
+Following are the standard post parameters required to be passed in this API call:  
+a) accessCode: BillAvenue will provides the unique 18-digit alphanumeric number as access code.   
+You must send this with each request.  
+b) encRequest: encrypted xml request. Sample request and response XML is mentioned in this 
+document need to be encrypted and posted as a request body whereas, you will retrieve the XML 
+response post decryption of encrypted response returned from our system.  
+c) requestId: For every requestId, a 35-digit alphanumeric number must be unique.  
+d) instituteId: Will be provided after AI registration.  
+e) ver: 1.0 default,   
+f) Algorithm Advanced Encryption Standard (AES)  
+g) Cipher Mode Cipher block chaining(CBC)  
+h) Padding: PKCS5Padding  
+i) IV: is confidential and can be shared separately 
+ 
+TYPE: POST 
+2.1. XML Endpoint 
+https://stgapi.billavenue.com/billpay/extMnp/mnpRequest/xml?accessCode=ABC&encReq
+uest=XYZ &requestId=xxxx&ver=1.0&instituteId=xxx 
+ 
+2.2. XML Request 
+<?xml version="1.0" encoding="UTF-8"?> 
+<mnpRequest> 
+<agentId>CC01HR01AGT518512836</agentId> 
+<mobileNo>9856123485</mobileNo> 
+</mnpRequest> 
+ 
+2.3. XML Response 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<mnpResponse> 
+<responseCode>000</responseCode> 
+<responseReason>Successful</responseReason> 
+<refId>TEST000MNPREQ0000000000000000000042</refId> 
+<mobileNo>9856123485</mobileNo> 
+<currentOperator>Vodafone</currentOperator> 
+<currentLocation>Mumbai</currentLocation> 
+--- page 21 ---
+21 
+ 
+ 
+<currentOptBillerId>BILAVVODA00001</currentOptBillerId> 
+<previousOperator>AIRTEL</previousOperator> 
+<previousLocation>Delhi</previousLocation> 
+<ported>true</ported> 
+</mnpResponse> 
+ 
+2.4. JSON Endpoint 
+https://stgapi.billavenue.com/billpay/extMnp/mnpRequest/json?accessCode=ABC&encRe
+quest=XYZ &requestId=xxxx&ver=1.0&instituteId=xxx 
+ 
+2.5. JSON Request 
+{ 
+"CorporateNo": "2019051411574824530744522", 
+"MobileNo": "9045216672", 
+"SystemReferenceNo": "CC01ABD87677",  
+"APIChecksum": "4bfa342153e35432bfd6c0b60ebf5d4a" 
+} 
+ 
+2.6. JSON Response 
+{ 
+"MobileNo": "9045216672", 
+"SystemReferenceNo": "CC01ABD87677",  
+"CorpRefNo": "SMNP0000044445", 
+"CurrentOperator": "DOCOMO",  
+"CurrentLocation": "Uttar Pradesh (West)",  
+"PreviousOperator": "", "PreviousLocation": "", 
+"Ported": false,  
+"Charged": "0.0500", 
+"Error": "" 
+} 
+ 
+ 
+--- page 22 ---
+22 
+ 
+ 
+3. Recharge Plan API (Optional) 
+This Recharge Plan API returns recharge plan details based on operator and circle passed by the  
+end user. End-user can check the plan details before proceeding to recharge thus, lowering the  
+decline and wrong recharge ratios. Following are the standard post parameters required to be  
+passed in this API call: 
+a) accessCode: BillAvenue will provides the unique 18-digit alphanumeric number as access code.   
+You must send this with each request.  
+b) encRequest: encrypted xml request. Sample request and response XML’s mentioned in this 
+document need to be encrypted and posted as encRequest parameter whereas, you can   
+retrieve the XML response post decryption of encrypted response returned from our system.  
+c) requestId: For every requestId, a 35-digit alphanumeric number must be unique.  
+d) instituteId: Will be provided after AI registration.  
+e) ver: 1.0 default,  
+f) Algorithm Advanced Encryption Standard (AES)  
+g) Cipher Mode Cipher block chaining(CBC)  
+h) Padding: PKCS5Padding  
+i) IV: is confidential and can be shared separately 
+Plan API returns recharge amount in INR for facilitating ease of display on front-end and the  
+same needs to be parsed in Paise before invoking Bill Payment API.  
+The enquiry can be made on basis of Biller ID and Circle. Circle list can be referred to References  
+section of this document. 
+NOTE: 
+This API is a value added service and is only enabled for the Agent Institutions, which have opted 
+for this feature. 
+ 
+TYPE: POST 
+3.1. XML Endpoint 
+https://stgapi.billavenue.com/billpay/extFetchPlans/fetchPlansRequest/xml?accessCode=
+ABC&encR equest=XYZ&requestId=123&ver=1.0&instituteId=AB01 
+ 
+3.2. XML Request 
+<?xml version="1.0" encoding="UTF-8"?> 
+<rechargePlanRequest> 
+<billerId>BILAVVODA00001</billerId> 
+<billerId> <circle>MUMBAI</circle> 
+</rechargePlanRequest> 
+--- page 23 ---
+23 
+ 
+ 
+3.3. XML Response 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<rechargePlanResponse> 
+<responseCode>000</responseCode> 
+<responseReason>Success</responseReason> 
+<rechargePlan> 
+<rechargePlansDetails> 
+<amount>22</amount> 
+<description>Get 1 GB Data. No Service Validity.</description> 
+<locationName>Mumbai</locationName> 
+<planName>Data</planName> 
+<serviceProviderName>Vi</serviceProviderName> 
+<talktime>0.00</talktime> 
+<validity>1 Day</validity> 
+</rechargePlansDetails> 
+<rechargePlansDetails> 
+<amount>33</amount> 
+<description>Get 2 GB Data. No Service Validity.</description> 
+<location Name>Mumbai</locationName> 
+<planName>Data</planName> 
+<serviceProviderName>Vi</serviceProviderName> 
+<talktime>0.00</talktime> 
+<validity>2 Days</validity> 
+</rechargePlansDetails> 
+<rechargePlansDetails> 
+<amount>48</amount> 
+<description>Get 6 GB Data. No Service Validity.</description> 
+<locationName>Mumbai</locationName> 
+<planName>Data</planName> 
+<serviceProviderName>Vi</serviceProviderName> 
+<talktime>0.00</talktime> 
+<validity>3 Days</validity> 
+</rechargePlansDetails> 
+<rechargePlansDetails> 
+<amount>49</amount> 
+<description>Get 20 GB Data for 1 Day. No service validity. No outgoing 
+SMS</description> 
+<locationName>Mumbai</locationName> 
+<planName>Data</planName> 
+<serviceProviderName>Vi</serviceProviderName> 
+<talktime>0.00</talktime>
+--- page 24 ---
+24 
+ 
+ 
+<validity>1 Day</validity> 
+</rechargePlansDetails> 
+</rechargePlan> 
+</rechargePlanResponse> 
+ 
+3.4. JSON Endpoint 
+https://stgapi.billavenue.com/billpay/extFetchPlans/fetchPlansRequest/json?accessCode=
+ABC&enc Request=XYZ&requestId=123&ver=1.0&instituteId=AB01 
+ 
+3.5. JSON Request 
+{ 
+"billerId": "BILAVVODA00001", 
+"circle": "MUMBAI" 
+} 
+ 
+3.6. JSON Response 
+{ 
+"responseCode": "000", "responseReason": "Success", "rechargePlan": { 
+"rechargePlansDetails": [ 
+{ 
+"Amount": "22", 
+"Description": "Get 1 GB Data. No Service Validity.",  
+"LocationName": "Mumbai", 
+"PlanName": "Data", "ServiceProviderName": "Vi",  
+"Talktime": "0.00", 
+"Validity": "1 Day" 
+}, 
+{ 
+"Amount": "33", 
+"Description": "Get 2 GB Data. No Service Validity.", "LocationName": "Mumbai", 
+"PlanName": "Data", 
+"ServiceProviderName": "Vi",  
+"Talktime": "0.00", 
+"Validity": "2 Days" 
+}, 
+{ 
+"Amount": "48", 
+"Description": "Get 6 GB Data. No Service Validity.", "LocationName": "Mumbai", 
+"PlanName": "Data", "ServiceProviderName": "Vi", "Talktime": "0.00", 
+"Validity": "3 Days" 
+}, 
+--- page 25 ---
+25 
+ 
+ 
+{ 
+"Amount": "49", 
+"Description": "Get 20 GB Data for 1 Day. No service validity. No outgoing SMS", 
+"LocationName": "Mumbai", 
+"PlanName": "Data", "ServiceProviderName": "Vi", "Talktime": "0.00", 
+"Validity": "1 Day" 
+} 
+] 
+} 
+} 
+ 
+3.7. Request Parameters 
+ 
+XML Element Description Required 
+<billerId> Biller ID for which details needs to be pulled. Biller ID information can be retrieved using Biller Info API call. Mandatory 
+<circle> Circle of the operator for which plan details are required. Mandatory 
+ 
+3.8. Response Parameters 
+ 
+XML Element Description Required 
+<responseCode> Code for success or failure of a request. Yes 
+<responseReason> Reason for above code –“Successful” or “Failure” Yes 
+<errorInfo> If the request validation failure occurs details of error is returned in this block. Conditional 
+<error> Description of error if any Conditional 
+<errorCode> System generated error code in case error occurs.  
+<errorMessage> A brief description of error code. Conditional 
+<rechargePlan> List all plans available on basis of request parameter posted after parameter validation. Conditional 
+<rechargePlansDetails> Construct to display single plan information. Conditional 
+<amount> Plan recharge amount in INR Conditional 
+<description> Plan description which summarizes services offered in the plan. Conditional 
+<locationName> Displays the operator’s circle for which the plan is  applicable. Conditional 
+--- page 26 ---
+26 
+ 
+ 
+<planName> Plan name as per operator is specified. Conditional 
+<serviceProviderName> Displays the operator name. Conditional 
+<talktime> Plan talk time in INR if any Conditional 
+<validity> Plan validity details are displayed. Conditional 
+ 
+ 
+ 
+4. Prepaid Recharge Validation API (OPTIONAL) 
+The Prepaid Recharge Plans API verify the selected recharge plan amount for operator. Following are the 
+standard post parameters required to be passed in this API call: 
+a) accessCode: BillAvenue will provides the unique 18-digit alphanumeric number as access code.   
+You must send this with each request.  
+b) encRequest: encrypted xml request. Sample request and response XML’s mentioned in this  
+document need to be encrypted and posted as encRequest parameter whereas, you can   
+retrieve the XML response post decryption of encrypted response returned from our system.  
+c) requestId: For every requestId, a 35-digit alphanumeric number must be unique.  
+instituteId: Will be provided after AI registration.  
+d) ver: 1.0 default,   
+e) Algorithm Advanced Encryption Standard (AES)  
+f) Cipher Mode Cipher block chaining(CBC)  
+g) Padding: PKCS5Padding  
+h) IV: is confidential and can be shared separately 
+ 
+TYPE: POST 
+4.1. XML Endpoint 
+https://stgapi.billavenue.com/billpay/prepaidRechargeValidation/prepaidRechargeValidati
+onRequest/xml?accessCode=ABC&encRequest=XYZ&requestId=xxxx&ver=1.0&instituteId=
+xxx 
+ 
+4.2. XML Request 
+<?xml version="1.0" encoding="UTF-8"?> 
+<billValidationRequest> 
+<agentId>CC01HR01AGT518512836</agentId> 
+<billerId>BILAVAIRTEL001</billerId> 
+--- page 27 ---
+27 
+ 
+ 
+<rechargeAmount>100</rechargeAmount> 
+<inputParam>9922955000</inputParam> 
+<isSpecial>N</isSpecial> 
+</billValidationRequest> 
+ 
+4.3. XML Response 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<billValidationResponse> 
+<agentId>CC01HR01AGT518512836</agentId> 
+<inputParam>9922955000</inputParam> 
+<rechargeAmount>100</rechargeAmount> 
+<refId>EXTPREPAIDVALREQUEST0MRP01000000064</refId> 
+<responseCode>000</responseCode> 
+<responseReason>Successful</responseReason> 
+<txnRefId>CC013090BAAB00059130</txnRefId> 
+</billValidationResponse> 
+ 
+4.4. JSON Endpoint 
+https://stgapi.billavenue.com/billpay/prepaidRechargeValidation/prepaidRechargeValidati
+onRequest/json?accessCode=ABC&encRequest=XYZ&requestId=xxxx&ver=1.0&instituteId
+=xxx 
+ 
+4.5. JSON Request 
+{ 
+"agentId": "CC01CC01513515340681",  
+"billerId": "BILAVAIRTEL001", 
+"rechargeAmount": 1000, 
+"inputParam": 9922955000,  
+"isSpecial": "N" 
+} 
+ 
+4.6. JSON Response 
+{ 
+"responseCode": "000",  
+"responseReason": "Successful", 
+"refId": "XYZVAL40MNPREQ0000SSJ00000000000A02",  
+"txnRefId": "CC013255BAAB00061173", 
+"inputParam": "9922955000",  
+"agentId": "CC01CC01513515340681", 
+"rechargeAmount": "1000" 
+} 
+--- page 28 ---
+28 
+ 
+ 
+ 
+4.7. Request Parameters 
+ 
+Tag Mandatory Description 
+agentId Yes Agent ID of the AI. 
+billerId Yes Biller ID of the Operator for which recharge amount needs to be validated. 
+rechargeAmount Yes Recharge amount (in rupees) to be validated. 
+inputParam Yes Mobile number or DTH number. 
+isSpecial Yes Special recharge flag (can be Y or N). Specific to MTNL and BSNL who have a Special Recharge option 
+ 
+4.8. Response Parameters 
+ 
+Tag Description 
+agentId Agent ID of the AI. 
+errorInfo Tag contains error list (if any). 
+error Error tag with list of error codes and error messages. 
+errorCode Error code. 
+errorMessage Error message. 
+inputParam Input param passed in the request. 
+rechargeAmount Amount passed in the request. 
+refId 35 digits request id passed in the request. 
+responseCode Response code (000 or 200). 
+responseReason Response reason (Successful or Failure). 
+txnRefId  20 digits Transaction ID generated at BillAvenue’s end for the request. 
+ 
+4.9. Testing Data for Dummy Response: 
+a) Prepaid Validation Request: Last THREE digit of mobile number in request. 
+ responseCode = 000 then, 
+vMessage = "Validation Successful"; 
+ responseCode = 111 then, 
+ vMessage = "Validation Failed"; and vFailureReason = "Any exception"; 
+ responseCode = 222 then, 
+vMessage = "Validation Failed"; and vFailureReason = "Operator Internal processing error"; 
+ responseCode = 888 then, 
+vMessage = "Validation Successful"; 
+--- page 29 ---
+29 
+ 
+ 
+ responseCode = 222 then, 
+vMessage = "Validation Successful"; 
+ Any other responseCode then  
+vMessage = "Validation Failed"; and  vFailureReason = "validation failure in recharge 
+operation"; 
+ 
+4.10. Dummy Status URL 
+Response depends on Biller ID wise - BILAVAIRTEL001 
+Biller ID Response 
+BILAVAIRTEL001 RECHARGE_INPROCESS 
+BILAVVODA00001/ 
+BILAVVI0000001 RECHARGE_SUCCESSFUL with 35 seconds delay 
+BILAVIDEA00001 RECHARGE_SUCCESSFUL 
+BILAVJIO000001 Failure to get recharge history details 
+ 
+4.11. Payment API Test data 
+ Mobile number last THREE digit are as follows: 
+Response Code Status 
+000 Recharge Successful 
+111 Recharge in Process 
+222 Recharge Unsuccessful Reason: Invalid recharge amount 
+333 Sleep 20 sec Recharge Unsuccessful Reason: Insufficient account balance 
+444 Sleep 20 sec  Recharge Unsuccessful Reason: Invalid recharge amount 
+555 Sleep 20 sec and Recharge successful with Vodafone provider  
+666 Recharge Unsuccessful Reason: Failure due to wrong/duplicate system reference during updation of corporate recharge details 
+777 Recharge Unsuccessful Reason: Failure due to wrong/duplicate system reference during updation of corporate recharge details. 
+888 Recharge in Process 
+999 Recharge Unsuccessful Reason: Invalid recharge amount 
+else Recharge Unsuccessful Reason: Validation failure in recharge operation 
+ 
+  
+--- page 30 ---
+30 
+ 
+ 
+5. Bill Payment API 
+Once the Agent Institution has successfully processed/collected the recharge amount this API 
+should be invoked to process recharge. One the request is processed appropriate response shall 
+be returned. The amount specified in the payment request should be in Paise. Following are 
+the standard post parameters required to be passed in this API call: 
+a) accessCode: BillAvenue will provides the unique 18-digit alphanumeric number as access 
+code  after AI registration. You must send this with each request.  
+b) encRequest: Sample request and response XML’s mentioned in this document need to be  
+encrypted and posted as encRequest parameter whereas, you can retrieve the XML 
+response  post decryption of encrypted response returned from our system.  
+c) requestId: For every requestId, a 35-digit alphanumeric number must be unique. 
+d) instituteId: Will be provided after AI registration.  
+e) ver: 1.0 default,  
+f) Algorithm Advanced Encryption Standard (AES)  
+g) Cipher Mode Cipher block chaining(CBC) 
+h) Padding: PKCS5Padding  
+i) IV: is confidential and can be shared separately 
+Sample request and response XML’s mentioned in this document need to be encrypted and 
+posted as encRequest parameter whereas, you can retrieve the XML response post decryption 
+of encrypted response returned from our system. 
+ 
+TYPE: POST 
+5.1. XML Endpoint 
+https://stgapi.billavenue.com/billpay/extBillPayCntrl/billPayRequest/xml?accessCode=ABC
+&encRequest=XYZ&requestId=123&ver=1.0&instituteId=AB01 
+ 
+5.2. XML Request 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<billPaymentRequest> 
+<agentDeviceInfo> 
+<initChannel>AGT</initChannel> 
+<ip>192.168.2.183</ip> 
+<mac>01-23-45-67-89-ab</mac> 
+</agentDeviceInfo> 
+<agentId>CC01CC01AGT515340681</agentId> 
+--- page 31 ---
+31 
+ 
+ 
+<amountInfo> 
+<amount>67</amount> 
+<currency>356</currency> 
+<custConvFee>0</custConvFee> 
+</amountInfo> 
+<billerId>BILAVAIRTEL001</billerId> 
+<billerAdhoc>false</billerAdhoc> 
+<customerInfo> 
+<customerAdhaar></customerAdhaar> 
+<customerEmail></customerEmail> 
+<customerMobile>9898990084</customerMobile> 
+<customerPan></customerPan> 
+</customerInfo> 
+<inputParams> 
+<input> 
+<paramName>Mobile Number</paramName> 
+<paramValue>9870456000</paramValue> 
+</input> 
+<input> 
+<paramName>Location</paramName> 
+<paramValue>MUM</paramValue> 
+</input> 
+</inputParams> 
+<paymentInfo> 
+<info> 
+<infoName> CardNum</infoName> 
+<infoValue> 4111111111111111</infoValue> 
+</info> 
+<info> 
+<infoName>AuthCode</infoName> 
+<infoValue>123456</infoValue> 
+</info> 
+</paymentInfo> 
+<paymentMethod> 
+<paymentMode>Debit Card</paymentMode> 
+<quickPay>N</quickPay> 
+<splitPay>N</splitPay> 
+</paymentMethod> 
+</billPaymentRequest> 
+ 
+  
+--- page 32 ---
+32 
+ 
+ 
+5.3. XML Response 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<ExtBillPayResponse> 
+<responseCode>000</responseCode> 
+<responseReason>Successful</responseReason> 
+<txnRefId>CC014200BAAB00065628</txnRefId> 
+<requestId>CCAA5550A0BB985C9184F0F93E842001619</requestId> 
+<approvalRefNumber>1810111214250116</approvalRefNumber> 
+<txnRespType>FORWARD TYPE RESPONSE</txnRespType> 
+<inputParams> 
+<input> 
+<paramName>Mobile Number</paramName> 
+<paramValue>9870456000</paramValue> 
+</input> 
+<input> 
+<paramName>Location</paramName> 
+<paramValue>MUM</paramValue> 
+</input> 
+</inputParams> 
+<CustConvFee>0</CustConvFee> 
+<RespAmount>67</RespAmount> 
+<RespBillDate>2024-07-18</RespBillDate> 
+<RespBillNumber>MRC0030789090</RespBillNumber> 
+<RespBillPeriod>NA</RespBillPeriod> 
+<RespCustomerName>NA</RespCustomerName> 
+<RespDueDate>2024-07-18</RespDueDate> 
+</ExtBillPayResponse> 
+ 
+5.4. JSON Endpoint 
+https://stgapi.billavenue.com/billpay/extBillPayCntrl/billPayRequest/json?accessCode=AB
+C&encRequest=XYZ&requestId=123&ver=1.0&instituteId=AB01 
+ 
+5.5. JSON Request 
+{ 
+ "agentDeviceInfo": { 
+ "initChannel": "AGT", 
+ "ip": "106.221.197.114", 
+ "mac": "C8-1F-66-02 69-C0" 
+ }, 
+ "agentId": "CC01CC01513515340681", 
+ "amountInfo": { 
+--- page 33 ---
+33 
+ 
+ 
+ "amount": "10000", 
+ "currency": "356", 
+ "custConvFee": "0" 
+ }, 
+ "billerId": "BILAVAIRTEL001", 
+ "billerAdhoc": "true", 
+ "customerInfo": { 
+ "customerMobile": "9898990000" 
+ }, 
+ "inputParams": { 
+ "input": [ 
+  
+{ 
+ "paramName": "Mobile Number", 
+ "paramValue": "9870456000" 
+ }, 
+  
+{ 
+ "paramName": "Location", 
+ "paramValue": "MUMBAI" 
+  
+} 
+  
+] 
+ }, 
+ "paymentInfo": { 
+ "info": [ 
+  
+{ 
+ "infoName": "VPA", 
+ "infoValue": "tmpy.xxx1@timecosmos" 
+ } 
+ ] 
+}, 
+ "paymentMethod": { 
+ "paymentMode": "UPI", 
+ "quickPay": "Y", 
+ "splitPay": "N" 
+ } 
+} 
+ 
+  
+--- page 34 ---
+34 
+ 
+ 
+5.6. JSON Response 
+{ 
+  "responseCode": "000", 
+  "responseReason": "Successful", 
+  "txnRefId": "CC015185BAAG00000486", 
+  "txnRespType": "FORWARD TYPE RESPONSE", 
+  "respAmount": "10000", 
+  "respBillDate": "2025-07-04", 
+  "respBillNumber": "MRC0030789090", 
+  "respBillPeriod": "NA", 
+  "custConvFee": "0", 
+  "respCustomerName": "NA", 
+  "respDueDate": "2025-07-04", 
+  "inputParams": { 
+    "input": [ 
+      { 
+        "paramName": "Mobile Number", 
+        "paramValue": "9870456000" 
+      }, 
+      { 
+        "paramName": "Location", 
+        "paramValue": "MUMBAI" 
+      } 
+    ] 
+  }, 
+  "approvalRefNumber": "1810111214250116", 
+  "requestId": "JRI0000000SS5KAHWPX5MDh8LPPJPO00024" 
+} 
+ 
+5.7. Failure Response 
+In case of failure response fresh payment request have to initiate.  
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>  
+<ExtBillPayResponse>  
+<responseCode>200</responseCode>  
+<responseReason>Failure</responseReason>  
+<txnRefId>CC014354BAAA75381500</txnRefId>  
+<txnRespType>FORWARD TYPE RESPONSE</txnRespType>  
+<errorInfo>  
+<error>  
+<errorCode>PRE10</errorCode>  
+--- page 35 ---
+35 
+ 
+ 
+<errorMessage>Invalid Mobile / Subscriber No</errorMessage>  
+</error>  
+</errorInfo>  
+</ExtBillPayResponse> 
+ 
+5.8. Test Data 
+ 
+Input Parameter Name Input Parameter Value Status 
+Mobile Number 9870456000 Successful 
+Mobile Number 9870456111 Recharge in Process 
+Mobile Number 9870456222 Failure 
+ 
+5.9. Location/Circle Information 
+ 
+Location/Circle Information for Mobile Prepaid Recharges 
+Kolkata Uttar Pradesh (West) 
+Mumbai Utter Pradesh (East) 
+Delhi Rajasthan 
+Chennai Madhya Pradesh 
+Maharashtra West Bengal & AN Island 
+Gujrat Bihar & Jharkhand 
+Andhra Pradesh Orissa 
+Karnataka Assam 
+Tamilnadu NorthEast 
+Kerala J&K 
+Punjab Uttaranchal 
+Haryana Himachal Pradesh 
+All  
+ 
+5.10. Request Parameters 
+ 
+XML Element Description Required 
+<agentId> 
+Unique alphanumeric code for each Agent. The values shall 
+be communicated by BillAvenue team for each agent upon 
+successful on-boarding on production environment. 
+Mandatory 
+<billerAdhoc> 
+Describes if the biller accepts Ad-hoc amount 
+payments. This should be passed as received in Biller Info API 
+response for the biller. 
+Mandatory 
+--- page 36 ---
+36 
+ 
+ 
+<agentDeviceInfo> Details of Device from which the transaction was initiated. Mandatory 
+<ip> End user IP address. Conditional 
+<initChannel> Initiating channel can be AGT, INT, MOB, etc. These values are configured in the system Conditional 
+<mac> MAC address of the server if available else default values as depicted can be passed. Conditional 
+<customerInfo> This block captures details of the Customer viewing / paying the bill Mandatory 
+<customerMobile> Customer mobile number Mandatory 
+<customerEmail> Customer email id Optional 
+<customerAdhaar> Customer Adhaar number Optional 
+<customerPan> Customer PAN number Optional 
+<billerId> Unique identification code allocated to the Biller Mandatory 
+<inputParams> List of customer inputs as returned in Biller Info API response for the mentioned Biller ID. Mandatory 
+<billerResponse> Response which is sent by the Biller for a successful transaction, i.e., response code is ‘000’ Conditional 
+<additionalInfo> 
+Additional information parameters sent by the Biller 
+supporting fetch is copied in the payment request 
+"as-is" – not applicable for payment only Billers 
+Conditional 
+<amountInfo> Amount related details for the payment. Mandatory 
+<amount> Bill amount in paise. Mandatory 
+<currency> Currency code of the transaction be passed. Mandatory 
+<custConvFee> Customer convenience fee Mandatory 
+<amountTags> Amount paid by the customer indicating different amount option combinations. Conditional 
+<paymentMethod> Payment method opted by the Customer Mandatory 
+<paymentMode> The payment mode which is accepted from the Customer Mandatory 
+<quickPay> Flag indicating if the payment is initiated without a fetch or not Mandatory 
+<splitPay> Flag indicating if the bill is paid using two different payment modes. Mandatory 
+<paymentInfo> Payment information of the instrument which is used for making the bill payment Mandatory 
+--- page 37 ---
+37 
+ 
+ 
+ 
+5.11. Response Parameters 
+ 
+XML Element Description Required 
+<responseCode> Code for success or failure of a request. Mandatory 
+<responseReason> Description of the response code – possible values are "Successful" or "Failure". Mandatory 
+<errorInfo> If the request validation failure occurs details of error is returned in this block. Conditional 
+<error> Description of error if any Conditional 
+<errorCode> System generated error code in case error occurs.  
+<errorMessage> A brief description of error code. Conditional 
+<txnRefId> 
+Unique identification assigned by BillAvenue to unambiguously 
+identify the transaction which is passed on, unchanged, throughout 
+the entire end-to-end chain, binding the Fetch and Payment messages 
+Mandatory 
+<approvalRefNumber> Internal reference number which may be used by the AI for a transaction – default value "AB123456". Mandatory 
+<txnRespType> Describes the API flow like -- FORWARD TYPE RESPONSE. Conditional 
+<inputParams> As passed in the payment request Conditional 
+<CustConvFee> As passed in the payment request Conditional 
+<RespAmount> Actual amount paid by the Customer for the transaction Mandatory 
+<RespBillDate> Generation date of the bill. Conditional 
+<RespBillNumber> Unique identifier of the bill. Conditional 
+<RespBillPeriod> Billing period of the bill. Conditional 
+<RespCustomerName> Name of the Customer Conditional 
+<RespDueDate> Due date of the bill. Conditional 
+ 
+  
+--- page 38 ---
+38 
+ 
+ 
+6. Transaction Status API 
+The Transaction Status API allows users to obtain the current state of a transaction.  
+Transaction Reference ID (TRANS_REF_ID) parameter is required to be passed in this API call.  
+Transaction status API will return refund details if available. 
+Following are the standard post parameters required to be passed in this API call: 
+a) accessCode: BillAvenue will provides the unique 18-digit alphanumeric number as access 
+code after AI registration. You must send this with each request. 
+b) encRequest: Sample request and response XML’s mentioned in this document need to be 
+encrypted and posted as encRequest parameter whereas, you can retrieve the XML 
+response post decryption of encrypted response returned from our system.  
+c) requestId: For every requestId, a 35-digit alphanumeric number must be unique.  
+d) instituteId: Will be provided after AI registration.  
+e) ver: 1.0 default,  
+f) Algorithm Advanced Encryption Standard (AES) 
+g) Cipher Mode Cipher block chaining(CBC) 
+h) Padding: PKCS5Padding 
+i) IV: is confidential and can be shared separately 
+ 
+TYPE: POST 
+6.1. XML Endpoint 
+https://stgapi.billavenue.com/billpay/transactionStatus/fetchInfo/xml?accessCode=ABC&encRe
+quest=XYZ&requestId=TRANSSTSMNPREQ00000000000000600026&ver=1.0&instituteId=CC01 
+ 
+6.2. XML Request 
+<?xml version="1.0" encoding="UTF-8"?> 
+<transactionStatusReq> 
+<trackType>TRANS_REF_ID</trackType> 
+<trackValue>CC010S9RA8O8</trackValue> 
+</transactionStatusReq> 
+ 
+6.3. XML Response 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<transactionStatusResp> 
+<responseCode>000</responseCode> 
+<responseReason>SUCCESS</responseReason> 
+<txnList> 
+<agentId>CC01XXXX520518694923</agentId> 
+--- page 39 ---
+39 
+ 
+ 
+<amount>30000</amount> 
+<billerId>BILAVAIRTEL001</billerId> 
+<txnDate>2024-02-20T12:58:24+12:58</txnDate> 
+<txnReferenceId>CC010S9RA8O8</txnReferenceId> 
+<txnStatus>REFUNDED</txnStatus> 
+<mobile>86XXXXX214</mobile> 
+<inputParams> 
+<paramName>Loan Id</paramName> 
+<paramValue>910</paramValue> 
+</inputParams> 
+<payRequestId>CCAC88E04343C1140D978D873C640511255</payRequestId> 
+</txnList> 
+<statusRequestId>TRANSSTSMNPREQ00000000000000600026</statusRequestId> 
+</transactionStatusResp> 
+ 
+6.4. JSON Endpoint 
+https://stgapi.billavenue.com/billpay/transactionStatus/fetchInfo/json?accessCode=ABC&encReq
+uest=XYZ&requestId=TRANSSTSMNPREQ00000000000000600105&ver=1.0&instituteId=CC01 
+ 
+6.5. JSON Request 
+{ 
+"trackingType": "TRANS_REF_ID", "trackingValue": "CC010S9RA8O8" 
+} 
+ 
+6.6. JSON Response 
+{ 
+"responseCode": "000",  
+"responseReason": "SUCCESS", 
+"statusRequestId": "TRANSSTSMNPREQ00000000000000600107", 
+"txnList": [ 
+{ 
+"agentId": "CC01XXXX520518694923", 
+"amount": "30000", 
+"billerId": "GIRN00000NATVC", "txnDate": "2024-02-20T12:58:24+12:58", 
+"txnReferenceId": "CC010S9RA8O8", "txnStatus": "REFUNDED", 
+"mobile": "86XXXXX214", 
+"payRequestId": "CCAC88E04343C1140D978D873C640511255", 
+"inputList": [ 
+{ 
+"paramName": "Loan Id", "paramValue": "910" 
+} 
+--- page 40 ---
+40 
+ 
+ 
+] 
+} 
+] 
+} 
+ 
+6.7. Response Parameters 
+ 
+XML Element Description Required 
+<responseCode> Code for success or failure of a request. Mandatory 
+<responseReason> Description of the response code – possible values are "Successful" or "Failure". Mandatory 
+<errorInfo> If the request validation failure occurs details of error is returned in this block. Conditional 
+<error> Description of error if any Conditional 
+<errorCode> System generated error code in case error occurs.  
+<errorMessage> A brief description of error code. Conditional 
+<txnList> Transaction information Conditional 
+<agentId> Agent ID of the Agent involved in the transaction. Mandatory 
+<amount> Bill payment amount Mandatory 
+<billerId> Biller ID of the Biller involved in the transaction Mandatory 
+<txnDate> Date of the transaction Mandatory 
+<txnReferenceId> Transaction reference number used by the Customer for referring to a Payment transaction Mandatory 
+<txnStatus> Status of the transaction – successful or failure Mandatory 
+<mobile> Mobile number linked to the transaction(s) Mandatory 
+<approvalRefNumber> Internal reference number that may be used by the AI for a transaction – default value "AB123456". Conditional 
+<txnRespType> Describes the API flow like -- FORWARD TYPE RESPONSE. Conditional 
+<inputParams> As passed in the payment request Conditional 
+<CustConvFee> Convenience fee passed in the payment request Conditional 
+<RespBillNumber> Unique identifier of the bill. Conditional 
+<RespBillPeriod> Billing period of the bill. Conditional 
+--- page 41 ---
+41 
+ 
+ 
+<RespCustomerName> Name of the Customer. Conditional 
+<RespDueDate> Due date of the bill. Conditional 
+ 
+ 
+7. Deposit Enquiry API 
+This API can be utilized to fetch the information of the deposits made for a particular agent. 
+Deposit enquiry API passed using Agent ID: [From date - To date] /Transaction ID/ Request ID. 
+Deposit enquiry API will be triggered using following parameters:  
+1. From Date 
+2. To Date 
+3. Transaction Type (either Debit (DR) or Credit (CR)) 
+4. Agent ID 
+ 
+Staging URL in XML: https://stgapi.billavenue.com/billpay/enquireDeposit/fetchDetails/xml 
+Staging URL in JSON: https://stgapi.billavenue.com/billpay/enquireDeposit/fetchDetails/json 
+ 
+TYPE: POST 
+7.1. XML Endpoint 
+https://stgapi.billavenue.com/billpay/enquireDeposit/fetchDetails/xml?accessCode=ABC&e
+ncRequest=XYZ&requestId=TESTX02GM3TL1O002FUBPHPAD2BONUS306&ver=1.0&institut
+eId=CC01 
+ 
+7.2. XML Request 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<depositDetailsRequest> 
+<fromDate>2024-04-01</fromDate> 
+<toDate>2024-04-01</toDate> 
+<transType>DR</transType> 
+<transactionId></transactionId> 
+<agents> 
+<agentId>CC01CC01513515340681</agentId> 
+</agents> 
+</depositDetailsRequest> 
+ 
+7.3. Request Parameters 
+ 
+XML Element Description Required 
+<transactionId> Unique Identifier for Transaction Optional 
+<RequestId> Unique Identification for Request Optional 
+<fromDate> Start Date to search for Deposit Entry 
+Conditional 
+(Mandatory if Transaction id & 
+Request Id is not null) 
+--- page 42 ---
+42 
+ 
+ 
+<toDate> End Date to search for Deposit Entry 
+Conditional 
+(Mandatory if Transaction id & 
+Request Id is not null) 
+<transType> Type of Transaction, Debit or Credit Optional 
+<agents> List of Agents Optional 
+<agentId> 
+Unique alphanumeric code for each Agent.  
+The values shall be communicated by BillAvenue team for  
+each agent upon successful on boarding on production 
+environment. 
+Optional 
+ 
+7.4. XML Response 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<DepositEnquiryResponse> 
+ <responseCode>000</responseCode> 
+ <instituteId>OU21</instituteId> 
+ <currentBalance>252000.00</currentBalance> 
+ <currency>INR</currency> 
+ <transaction> 
+  <entry> 
+   <agentId>OU21AB11AGT000008032</agentId> 
+   <transactionId>OU212K110400</transactionId> 
+   <requestId>REF001TRANS0001DT11042017SR00012001</requestId> 
+   <amount>1160.00</amount> 
+   <transType>DR</transType> 
+   <datetime>2017-04-12 12:35:30</datetime> 
+  </entry> 
+  <entry> 
+   <agentId>OU21AB11AGT000008034</agentId> 
+   <transactionId>OU212K557801</transactionId> 
+   <requestId>REF001TRANS0001DT11042017SR00095421</requestId> 
+   <amount>1000.00</amount> 
+   <transType>DR</transType> 
+   <datetime>2017-04-11 12:35:30</datetime> 
+  </entry> 
+</transaction> 
+</DepositEnquiryResponse> 
+ 
+7.5. Negative Deposit Enquiry XML Response: 
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?> 
+<DepositEnquiryResponse> 
+ <responseCode>200</responseCode> 
+ <errorInfo> 
+  <error> 
+--- page 43 ---
+43 
+ 
+ 
+   <errorCode>AE001</errorCode> 
+   <ErrorMessage>Processing error - Invalid Data. </errorMessage> 
+  </error> 
+ </errorInfo> 
+</DepositEnquiryResponse> 
+ 
+7.6. JSON Endpoint 
+https://stgapi.billavenue.com/billpay/enquireDeposit/fetchDetails/json 
+ 
+7.7. JSON Request 
+{ 
+  "fromDate": "2024-04-01", 
+  "toDate": "2024-04-01", 
+  "transType": "", 
+  "agents": [ 
+    "BA00XX01513515340681" 
+  ], 
+  "transactionId": "", 
+  "requestId": "" 
+} 
+ 
+7.8. JSON Response 
+{ 
+"instituteId": "CC01",  
+"currentBalance": "1000.00",  
+"currency": "INR", 
+"transaction": [] 
+} 
+ 
+  
+--- page 44 ---
+44 
+ 
+ 
+8. Push Notification Response format 
+ 
+URL for configuration 
+To consume response agent institutions need to configure push notification URL and it should be  
+shared with BillAvenue. 
+ 
+• Request method - POST 
+• URL - Client to share the URL to configure at our end 
+ 
+ 
+8.1. Push Refund JSON API Request: 
+{ 
+  "responseCode": "300", 
+  "responseReason": "Refund", 
+  "txnRefId": "CC012161BAAB00057789", 
+  "txnRespType": "FORWARD TYPE RESPONSE", 
+  "RespAmount": "200", 
+  "RespBillDate": "2021-11-01", 
+  "RespBillNumber": "2111110002", 
+  "RespBillPeriod": "01-Oct-2021 to 31-Oct-2021", 
+  "CustConvFee": "0", 
+  "RespCustomerName": "John Doe", 
+  "RespDueDate": "2021-11-10", 
+  "inputParams": { 
+   "input": [ 
+      { 
+        "paramName": "User Name", 
+        "paramValue": "ACS001682" 
+      } 
+    ] 
+  }, 
+  "approvalRefNumber": "2206100250", 
+  "requestId": "CC012161BAAB00057355733676365443789" 
+} 
+ 
+ 
+  
+--- page 45 ---
+45 
+ 
+ 
+ 
+End of Document 
+ 

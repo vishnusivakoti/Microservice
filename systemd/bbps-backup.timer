@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly bbpsdb backup at 02:15 (persistent across reboots)
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+Persistent=true
+Unit=bbps-backup.service
+
+[Install]
+WantedBy=timers.target

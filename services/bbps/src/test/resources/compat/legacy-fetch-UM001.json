@@ -1,0 +1,1 @@
+{"success":true,"message":"Bill fetched successfully","data":{"responseCode":"001","requestId":"CSFG2JRN9R6B9C6ULUT3T6IF84J63601842","inputParams":null,"billerResponse":null,"additionalInfo":null,"errorInfo":{"error":[{"errorCode":"UM001","errorMessage":"Invalid XML request."}]}},"error":null}

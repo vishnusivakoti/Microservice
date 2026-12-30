@@ -1,0 +1,1 @@
+{"success":true,"message":"Bill fetched successfully","data":{"responseCode":"001","requestId":"LARHN90CAI1KGOGIHHSFP4HA8WW63601829","inputParams":null,"billerResponse":null,"additionalInfo":null,"errorInfo":{"error":[{"errorCode":"BFR001","errorMessage":"Incorrect / invalid Customer account"}]}},"error":null}

@@ -1,0 +1,115 @@
+/* App-level additions on top of the verbatim reference stylesheet.
+   Reference cascade order is preserved: reference.css is imported first. */
+
+/* Accessible skip link */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 300;
+  background: var(--navy);
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 0 0 10px 0;
+  font-weight: 700;
+}
+.skip-link:focus {
+  left: 0;
+}
+
+/* Field-level validation errors (handoff 9.2 pattern) */
+.field-error {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--red);
+  line-height: 1.4;
+}
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+/* Password row with explicit show/hide toggle */
+.pw-wrap {
+  position: relative;
+}
+.pw-wrap input {
+  padding-right: 46px;
+}
+.pw-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.pw-toggle:hover {
+  background: #f0f5fa;
+  color: var(--blue);
+}
+
+/* Page entrance — the reference stylesheet animates `.page` with
+   `slidein … both`, but the slidein `to` keyframe ends at
+   `transform: translateY(0)` and `both` keeps that transform FOREVER
+   (`.page` remounts per navigation via its pathname key, so it re-sticks
+   after every route change). A lingering transform makes `.page` the
+   containing block for position:fixed descendants — the modal overlay was
+   trapped inside the content area (dim never covered sidebar/topbar) — and
+   a stacking context below the sticky topbar (z-index 12), so modal heads
+   slid behind the topbar (rows appeared to start mid-dialog). `backwards`
+   plays the identical entrance, then drops the transform.
+   `.route-page` stays a pure structural wrapper: `.page` already replays
+   the entrance on every navigation, so a second slide here only doubled
+   the travel (20px vs the approved 10px). */
+.page {
+  animation-fill-mode: backwards;
+}
+
+/* Sidebar nav: the reference renders nav items as <button> (the UA never
+   underlines buttons); react-router NavLink renders <a>, which the UA
+   stylesheet underlines. Restore the approved design. */
+.navlink {
+  text-decoration: none;
+}
+
+/* Honest unavailable state (no backend capability yet) */
+.unavailable {
+  border: 1px dashed #c3d4e0;
+  background: #f8fbfd;
+  border-radius: 13px;
+  padding: 16px;
+  color: #557186;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.unavailable strong {
+  color: var(--ink);
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* Inline action row helpers */
+.row-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Sticky mobile CTA inside bill flow (safe-area aware) */
+.flow-cta-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Reduced motion: keep status text, stop decorative loops */
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    animation: none !important;
+  }
+}

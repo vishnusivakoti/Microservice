@@ -1,0 +1,1 @@
+{"success":true,"message":"Bill fetched successfully","data":{"responseCode":"001","requestId":"WPYGD43ZE0HDDA5P4U8NW23BJEL63601842","inputParams":null,"billerResponse":null,"additionalInfo":null,"errorInfo":{"error":[{"errorCode":"E011","errorMessage":"Biller Id Invalid"}]}},"error":null}

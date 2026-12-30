@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?><ExtBillPayResponse><responseCode>001</responseCode><requestId>DUMMY1112050SK010027602022121912246</requestId><errorInfo><error><errorCode>E049</errorCode><errorMessage>"Pan No." mandatory for Txn &gt;= 50k, or use any other Payment Mode except Cash!</errorMessage></error></errorInfo></ExtBillPayResponse>
