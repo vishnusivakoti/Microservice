@@ -1,6 +1,7 @@
 package com.billavenue.bbps;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,6 +36,12 @@ import org.springframework.test.web.servlet.MockMvc;
  * </ul>
  *
  * <p>All calls are cache hits → zero BillAvenue MDM quota consumed.</p>
+ *
+ * <p><b>One sanctioned deviation</b> (remediation guide §5/P1, user decision
+ * 2026-12-30): {@code interchangeFeeCCF1} is serialised as the doc's
+ * structured fee object instead of legacy's whitespace string. The fixtures
+ * stay untouched faithful captures; the test rewrites that single value on
+ * the expectation side and a dedicated test pins the object shape.</p>
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -138,10 +145,40 @@ class BillerInfoByteCompatTest {
     @Test
     void singleBillerResponse_isByteIdenticalToLiveLegacy() throws Exception {
         String expected = fixture("legacy-live-single-DELECTRICITY01.json");
+        // Deliberate, user-approved deviation (remediation guide §5/P1,
+        // 2026-12-30): legacy typed interchangeFeeCCF1 as a String, so the
+        // six fee values were collapsed to the block's indentation text
+        // ("\n        "). We keep the structured fee object the doc
+        // specifies (Ccf1!G4 / BillerInfoResponse.InterchangeFeeCCF1);
+        // every other byte of the live capture must still match.
+        expected = expected.replaceFirst(
+                "\"interchangeFeeCCF1\":\"\\\\n *\"",
+                "\"interchangeFeeCCF1\":{\"feeCode\":\"CCF1\","
+                        + "\"feeDirection\":\"C2B\",\"flatFee\":\"0\","
+                        + "\"percentFee\":\"0.00\",\"feeMinAmt\":\"1\","
+                        + "\"feeMaxAmt\":\"2147483647\"}");
         String actual = fetch("/api/v1/billavenue/biller-info/" + BILLER_ID);
 
         assertEquals(expected, actual,
-                "single-biller body must be byte-identical to live legacy");
+                "single-biller body must be byte-identical to live legacy "
+                        + "(except the structured interchangeFeeCCF1)");
+    }
+
+    @Test
+    void singleBillerResponse_feeBlockIsStructuredWithAllSixDocFields()
+            throws Exception {
+        // remediation guide §5 regression: all six STAT-style fee fields
+        // survive JAXB parse + Jackson serialisation, as strings (no
+        // decimal re-typing), in the doc's field order
+        final String actual = fetch("/api/v1/billavenue/biller-info/" + BILLER_ID);
+
+        assertTrue(actual.contains("\"interchangeFeeCCF1\":{\"feeCode\":\"CCF1\","
+                        + "\"feeDirection\":\"C2B\",\"flatFee\":\"0\","
+                        + "\"percentFee\":\"0.00\",\"feeMinAmt\":\"1\","
+                        + "\"feeMaxAmt\":\"2147483647\"}"),
+                "fee block must be the structured object with all six fields: "
+                        + actual.substring(Math.max(0,
+                                actual.indexOf("interchangeFeeCCF1") - 20)));
     }
 
     @Test

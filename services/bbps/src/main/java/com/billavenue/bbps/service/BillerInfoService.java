@@ -137,6 +137,55 @@ public class BillerInfoService {
     }
 
     /**
+     * Resolves a biller's master data for a <b>payment-critical</b> decision,
+     * refreshing and persisting it when the cache has no row (remediation
+     * guide §2/P0 — one refresh path shared by GET, onboarding and payment
+     * preparation).
+     *
+     * <p>Why this exists: {@link #getBillerInfo} pulls the MDM but never
+     * saves it, while the payment path only ever read the {@code biller_info}
+     * table. A biller that was never added therefore reached payment with no
+     * validation flag (→ {@code E136 "Bill Validation not been called"}) and
+     * no {@code <interchangeFeeCCF1>} block (→ shared default fees →
+     * {@code E086 "CCF1 mismatch"}) — live-reproduced on
+     * {@code OU12ADDN0NAT01} and {@code STAT00001NATUM} on 2026-12-30, fixed
+     * for those two by one {@code POST /biller-info/add} each.</p>
+     *
+     * <p>Behaviour:</p>
+     * <ul>
+     *   <li>cached row → returned as-is (no upstream call — the MDM quota is
+     *       15 requests per Agent Institution per 24 h, doc page 11, so a
+     *       refresh happens <b>only</b> on a cache miss);</li>
+     *   <li>no row → {@link #addBillerInfo} pulls the MDM once and saves the
+     *       full entity graph incl. {@code raw_response} and the MDM behaviour
+     *       flags, then the row is re-read;</li>
+     *   <li>refresh failure (quota, network, unknown biller) → logged and
+     *       {@link Optional#empty()} returned, so the caller keeps its legacy
+     *       fallback instead of failing the request outright.</li>
+     * </ul>
+     *
+     * @param billerId 14-char biller id
+     * @return the cached or freshly persisted row, or empty when the MDM
+     *         could not supply it either
+     */
+    public Optional<BillerInfo> resolveAndPersist(final String billerId) {
+        final Optional<BillerInfo> cached = billerInfoRepository.findByBillerId(billerId);
+        if (cached.isPresent()) {
+            return cached;
+        }
+
+        log.info("Biller {} is not cached — refreshing master data from the MDM "
+                + "before the payment proceeds", billerId);
+        try {
+            addBillerInfo(billerId);
+        } catch (final Exception e) {
+            log.warn("MDM refresh failed for biller {} — continuing without "
+                    + "master data: {}", billerId, e.getMessage());
+        }
+        return billerInfoRepository.findByBillerId(billerId);
+    }
+
+    /**
      * Adds a biller by fetching its info from BillAvenue and caching it.
      *
      * @param billerId 14-char biller id

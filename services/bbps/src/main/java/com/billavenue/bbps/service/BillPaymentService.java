@@ -96,6 +96,7 @@ public class BillPaymentService {
     private final RequestIdGenerator requestIdGenerator;
     private final RestTemplate restTemplate;
     private final BillerInfoRepository billerInfoRepository;
+    private final BillerInfoService billerInfoService;
     private final BillPaymentRepository billPaymentRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
@@ -109,6 +110,9 @@ public class BillPaymentService {
      * @param requestIdGenerator   35-char request id generator
      * @param restTemplate         upstream client (300 s read timeout)
      * @param billerInfoRepository MDM cache (billerAdhoc / fetch requirement)
+     * @param billerInfoService    MDM cache + refresh path (remediation guide
+     *                             §2/P0: resolve-and-persist when the row is
+     *                             missing so validation/fee rules are known)
      * @param billPaymentRepository audit store
      * @param userRepository       user lookup for the auth-gated save
      * @param objectMapper         raw mapper (JSON parity)
@@ -122,6 +126,7 @@ public class BillPaymentService {
                               final RequestIdGenerator requestIdGenerator,
                               final RestTemplate restTemplate,
                               final BillerInfoRepository billerInfoRepository,
+                              final BillerInfoService billerInfoService,
                               final BillPaymentRepository billPaymentRepository,
                               final UserRepository userRepository,
                               final ObjectMapper objectMapper,
@@ -133,12 +138,39 @@ public class BillPaymentService {
         this.requestIdGenerator = requestIdGenerator;
         this.restTemplate = restTemplate;
         this.billerInfoRepository = billerInfoRepository;
+        this.billerInfoService = billerInfoService;
         this.billPaymentRepository = billPaymentRepository;
         this.userRepository = userRepository;
         this.objectMapper = objectMapper;
         this.smsService = smsService;
         this.ccf1CalculationService = ccf1CalculationService;
         this.validationLinkStore = validationLinkStore;
+    }
+
+    /**
+     * Resolves the biller's master data for a payment-critical decision —
+     * cache first, then the shared MDM refresh path (remediation guide §2/P0).
+     *
+     * <p>The payment path used to read only {@code biller_info}: a biller that
+     * had never been added reached payment with no validation flag (the E136
+     * correlation was skipped) and no {@code <interchangeFeeCCF1>} block (the
+     * shared default fees were applied) — live-reproduced 2026-12-30 on
+     * {@code OU12ADDN0NAT01} and {@code STAT00001NATUM}. One refresh on a
+     * cache miss supplies both; a failed refresh keeps the legacy fallback
+     * (fresh id / no adhoc / CU-side rejection) instead of failing the
+     * request, because the MDM quota is 15 calls per institution per 24 h.</p>
+     *
+     * @param billerId biller being paid
+     * @return the cached or freshly persisted row, never {@code null}
+     *         (empty when neither the cache nor the MDM has it)
+     */
+    private Optional<BillerInfo> resolveBillerInfo(final String billerId) {
+        final Optional<BillerInfo> cached = billerInfoRepository.findById(billerId);
+        if (cached.isPresent()) {
+            return cached;
+        }
+        final Optional<BillerInfo> refreshed = billerInfoService.resolveAndPersist(billerId);
+        return refreshed != null ? refreshed : Optional.empty();
     }
 
     /**
@@ -270,7 +302,7 @@ public class BillPaymentService {
         // "No fetch data found for given ref id"). For payment-only billers a
         // fresh unique ID is generated.
         final Optional<BillerInfo> billerInfoOpt =
-                billerInfoRepository.findById(request.getBillFetchRequest().getBillerId());
+                resolveBillerInfo(request.getBillFetchRequest().getBillerId());
         final boolean fetchMandatory = billerInfoOpt.isPresent()
                 && "MANDATORY".equalsIgnoreCase(billerInfoOpt.get().getBillerFetchRequirement());
         final String fetchRequestId = request.getBillFetchResponse().getRequestId();
@@ -280,25 +312,29 @@ public class BillPaymentService {
             paymentRefId = fetchRequestId;
         } else {
             paymentRefId = requestIdGenerator.generate();
-            // E136 link (live-proven 2026-12-28): validation-MANDATORY
-            // billers reuse the stored validation id so the CU can pair the
-            // payment with its validation — the same rule makePayment
-            // enforces for direct /bill-payment callers.
-            if (billerInfoOpt.isPresent()
-                    && "MANDATORY".equalsIgnoreCase(billerInfoOpt.get().getBillerSupportBillValidation())) {
-                final String storedValidationId = validationLinkStore.find(
-                        request.getBillFetchRequest().getAgentId(),
-                        billerId,
-                        ValidationLinkStore.signature(
-                                request.getBillFetchResponse().getInputParams() == null ? null
-                                        : request.getBillFetchResponse().getInputParams().getInput(),
-                                GeneratePaymentRequest.InputParam::getParamName,
-                                GeneratePaymentRequest.InputParam::getParamValue));
-                if (storedValidationId != null && !storedValidationId.isEmpty()) {
-                    log.info("generate: linking paymentRefId to validation requestId: {}",
-                            storedValidationId);
-                    paymentRefId = storedValidationId;
-                }
+            // E136 link (live-proven 2026-12-28; gate removed 2026-12-30 per
+            // the UAT remediation guide §3): the payment reuses the stored
+            // validation id whenever a *fresh* successful validation exists
+            // for (agent, biller, input signature) — the previous condition
+            // also required the cached biller row to say MANDATORY, so any
+            // biller missing from biller_info silently skipped the
+            // correlation and the CU answered E136 "Bill Validation not been
+            // called" (live: OU12ADDN0NAT01). Fetch-MANDATORY billers keep
+            // the doc-1552 fetch id (the branch above); an absent or expired
+            // link leaves the fresh id and the CU still rejects the payment
+            // itself, so nothing is guessed here.
+            final String storedValidationId = validationLinkStore.find(
+                    request.getBillFetchRequest().getAgentId(),
+                    billerId,
+                    ValidationLinkStore.signature(
+                            request.getBillFetchResponse().getInputParams() == null ? null
+                                    : request.getBillFetchResponse().getInputParams().getInput(),
+                            GeneratePaymentRequest.InputParam::getParamName,
+                            GeneratePaymentRequest.InputParam::getParamValue));
+            if (storedValidationId != null && !storedValidationId.isEmpty()) {
+                log.info("generate: linking paymentRefId to validation requestId: {}",
+                        storedValidationId);
+                paymentRefId = storedValidationId;
             }
         }
         paymentRequest.setPaymentRefId(paymentRefId);
@@ -405,8 +441,28 @@ public class BillPaymentService {
             request.setAgentId(config.getAgentId());
         }
 
-        // Fetch billerAdhoc from database
-        final Optional<BillerInfo> billerInfoOpt = billerInfoRepository.findById(request.getBillerId());
+        // DTH recommended plan (remediation guide §6/§8): the plan offered by
+        // the validation must survive onto the wire when the client forwards
+        // it. Legacy never populated <planDetails> (no setPlanDetails in the
+        // legacy source) but the doc's own UAT payment example (Val&Pay!F3)
+        // carries <planDetails><Id>123</Id><type>RECOMMENDED</type></planDetails>
+        // — case and nesting exactly as shown, including the capital Id. The
+        // JSON-only planDetailsType key (fix 4, @XmlTransient) is therefore
+        // copied into the propOrder-declared planDetails element here, so the
+        // element lands in legacy's own wire position (after additionalInfo,
+        // before paymentRefId). Both absent → nothing is marshalled → the
+        // outbound XML stays byte-identical to legacy (NON_NULL).
+        if (request.getPlanDetails() == null && request.getPlanDetailsType() != null) {
+            log.info("Forwarding planDetailsType to the wire as <planDetails>: Id={}, type={}",
+                    request.getPlanDetailsType().getId(),
+                    request.getPlanDetailsType().getType());
+            request.setPlanDetails(request.getPlanDetailsType());
+        }
+
+        // Resolve the biller's master data (cache → MDM refresh on a miss,
+        // remediation guide §2/P0) — it feeds the billerAdhoc flag, the E136
+        // correlation and the CCF1 fee block below.
+        final Optional<BillerInfo> billerInfoOpt = resolveBillerInfo(request.getBillerId());
         if (billerInfoOpt.isPresent()) {
             final String adhocValue = billerInfoOpt.get().getBillerAdhoc();
             request.setBillerAdhoc("true".equalsIgnoreCase(adhocValue));
@@ -414,17 +470,22 @@ public class BillPaymentService {
             request.setBillerAdhoc(false);
         }
 
-        // E136 link (live-proven 2026-12-28): for validation-MANDATORY
-        // billers the CU requires the payment's requestId to equal the
+        // E136 link (live-proven 2026-12-28; gate removed 2026-12-30 per the
+        // UAT remediation guide §3): the payment's requestId must equal the
         // preceding validation's envelope id (no doc field exists for it —
         // the validation response carries no id — so the link is server-side
-        // via ValidationLinkStore). Fetch-MANDATORY billers keep the doc-1552
-        // fetch id (client-supplied paymentRefId wins there). No stored
-        // validation → the client id is kept and the CU answers E136 itself
-        // (unchanged behavior).
-        if (billerInfoOpt.isPresent()
-                && !"MANDATORY".equalsIgnoreCase(billerInfoOpt.get().getBillerFetchRequirement())
-                && "MANDATORY".equalsIgnoreCase(billerInfoOpt.get().getBillerSupportBillValidation())) {
+        // via ValidationLinkStore). Applied whenever a fresh successful
+        // validation exists for (agent, biller, input signature), instead of
+        // also requiring the cached row to say validation=MANDATORY: that
+        // extra condition skipped the correlation for every biller absent
+        // from biller_info (live E136 on OU12ADDN0NAT01). Fetch-MANDATORY
+        // billers keep the doc-1552 fetch id (client-supplied paymentRefId
+        // wins there); with no stored — or an expired — validation the
+        // client id is kept and the CU answers E136 itself (unchanged
+        // behaviour).
+        final boolean fetchMandatory = billerInfoOpt.isPresent()
+                && "MANDATORY".equalsIgnoreCase(billerInfoOpt.get().getBillerFetchRequirement());
+        if (!fetchMandatory) {
             final String storedValidationId = validationLinkStore.find(
                     request.getAgentId(),
                     request.getBillerId(),
@@ -513,13 +574,17 @@ public class BillPaymentService {
             final boolean clientCcf1Usable = clientCcf1 == null || clientCcf1.isEmpty()
                     || ("0".equals(clientCcf1) && ccf1Category != null);
             if (ccf1Category != null && clientCcf1Usable) {
-                // The biller's own MDM fees win when the cached MDM response
-                // has an <interchangeFeeCCF1> block (doc 3570–3585: fees are
-                // per-biller, not uniform); defaults apply otherwise.
+                // The biller's own MDM fees are the only source (doc
+                // 3570–3585: fees are per-biller, not uniform). A missing or
+                // unparseable <interchangeFeeCCF1> block no longer falls back
+                // to the shared example fees — calculateCCF1 throws and the
+                // payment stops before the wallet is debited (remediation
+                // guide §4/P0; the row was refreshed from the MDM above).
                 final String mdmRawXml = billerInfoOpt.isPresent()
                         ? billerInfoOpt.get().getRawResponse() : null;
                 final long ccf1 = ccf1CalculationService.calculateCCF1(
-                        ccf1Category, request.getAmountInfo().getAmount(), mdmRawXml);
+                        ccf1Category, request.getAmountInfo().getAmount(),
+                        mdmRawXml, billerId);
                 request.getAmountInfo().setCCF1(String.valueOf(ccf1));
                 log.info("Auto-calculated CCF1: {} paise for amount: {} paise "
                                 + "(billerId: {}, category: {})",

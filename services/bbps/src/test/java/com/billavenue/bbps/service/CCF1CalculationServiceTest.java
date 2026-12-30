@@ -3,17 +3,21 @@ package com.billavenue.bbps.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.billavenue.bbps.exception.BillAvenueException;
+
 /**
  * Unit tests for {@link CCF1CalculationService} — the NBBL formula pinned
  * against the doc's own worked example (BBPS v2.8.5 3601–3624: 10000 paise,
- * flatFee 100, percentFee 1.2 → 220 → +18% GST → 259.6 → floored 259) plus
- * the legacy fallback behavior (any failure → {@code "0"}) and the three
- * CCF1 categories (doc 3566–3568).
+ * flatFee 100, percentFee 1.2 → 220 → +18% GST → 259.6 → floored 259), the
+ * three CCF1 categories (doc 3566–3568) and — since the remediation guide
+ * §4/P0 of 2026-12-30 — the refusal to price a mandatory fee from anything
+ * but the biller's own {@code <interchangeFeeCCF1>} block.
  */
 class CCF1CalculationServiceTest {
 
@@ -101,18 +105,34 @@ class CCF1CalculationServiceTest {
     }
 
     @Test
-    void calculateCCF1_mdmXmlMissingOrMalformed_fallsBackToDefaults() {
-        // no block / no tags / unparseable fee / null xml → shared defaults
-        assertEquals(259L, service.calculateCCF1("Prepaid Meter", 10000L,
-                "<billerInfoResponse><biller/></billerInfoResponse>"));
-        assertEquals(259L, service.calculateCCF1("Prepaid Meter", 10000L,
+    void calculateCCF1_mdmXmlMissingOrMalformed_isRefused() {
+        // remediation guide §4/P0 (2026-12-30): no shared default fees any
+        // more — an unresolvable mandatory fee is a configuration error, not
+        // a number the CU would reject with E086 (STAT: 259 vs the doc's 118)
+        final BillAvenueException noBlock = assertThrows(BillAvenueException.class,
+                () -> service.calculateCCF1("Prepaid Meter", 10000L,
+                        "<billerInfoResponse><biller/></billerInfoResponse>"));
+        assertTrue(noBlock.getMessage().contains("CCF1 configuration unavailable"),
+                "message: " + noBlock.getMessage());
+
+        assertThrows(BillAvenueException.class, () -> service.calculateCCF1(
+                "Prepaid Meter", 10000L,
                 "<interchangeFeeCCF1><feeCode>CCF1</feeCode>"
                         + "</interchangeFeeCCF1>"));
-        assertEquals(259L, service.calculateCCF1("Prepaid Meter", 10000L,
+        assertThrows(BillAvenueException.class, () -> service.calculateCCF1(
+                "Prepaid Meter", 10000L,
                 "<interchangeFeeCCF1><flatFee>abc</flatFee>"
                         + "<percentFee>1.2</percentFee></interchangeFeeCCF1>"));
-        assertEquals(259L, service.calculateCCF1("Prepaid Meter", 10000L, null));
-        assertEquals(259L, service.calculateCCF1("Prepaid Meter", 10000L, ""));
+        assertThrows(BillAvenueException.class,
+                () -> service.calculateCCF1("Prepaid Meter", 10000L, null));
+        assertThrows(BillAvenueException.class,
+                () -> service.calculateCCF1("Prepaid Meter", 10000L, ""));
+        // the biller id is carried into the message for the operator log
+        final BillAvenueException withId = assertThrows(BillAvenueException.class,
+                () -> service.calculateCCF1("NCMC Recharge", 10000L, null,
+                        "STAT00001NATUM"));
+        assertTrue(withId.getMessage().contains("STAT00001NATUM"),
+                "message must name the biller: " + withId.getMessage());
     }
 
     // --- MDM-category routing (audit P1, user-approved 2026-12-29) -----------
@@ -152,6 +172,23 @@ class CCF1CalculationServiceTest {
         assertNull(service.resolveMandatoryCategory(null, null));
     }
 
+    @Test
+    void calculateCCF1WithGST_decimalArithmetic_floorsOnce() {
+        // remediation guide §9/P0 (2026-12-30): exact decimals end-to-end,
+        // one floor at the very end. In binary floating point
+        // 10000 × 1.2% = 119.99999999999998, so with flat fee 80 the old
+        // double maths produced 235.99999999999997 → floor → 235 while the
+        // exact fee is 236 — a one-paise error the CU rejects with E086.
+        assertEquals("236", service.calculateCCF1WithGST("10000", "80", "1.2"));
+        // the doc's own worked example is unchanged by the arithmetic change
+        assertEquals("259", service.calculateCCF1WithGST("10000", "100", "1.2"));
+        // no intermediate rounding on the flat-fee-only billers (UAT values)
+        assertEquals("118", service.calculateCCF1WithGST("10000", "100", "0.00"));
+        assertEquals("590", service.calculateCCF1WithGST("15000", "500", "0.00"));
+        // MDM sends decimal flatFee strings ("500.00") — accepted, not "0"
+        assertEquals("590", service.calculateCCF1WithGST("15000", "500.00", "0.00"));
+    }
+
     // --- fee quote (preview endpoint, audit §8) --------------------------------
 
     @Test
@@ -168,11 +205,16 @@ class CCF1CalculationServiceTest {
     }
 
     @Test
-    void quote_noMdmBlock_reportsDefaults() {
-        final CCF1CalculationService.FeeQuote quote = service.quote(15000L, null);
-        assertEquals("100", quote.flatFee());
-        assertEquals("1.2", quote.percentFee());
-        assertEquals("330", quote.ccf1()); // (15000*1.2/100+100)*1.18 = 330.4 → 330
-        assertFalse(quote.fromMdm());
+    void quote_noMdmBlock_isRefused() {
+        // remediation guide §4/§5: the preview must never quote an example
+        // fee the CU would reject — it reports the same configuration error
+        // the payment path reports
+        final BillAvenueException ex = assertThrows(BillAvenueException.class,
+                () -> service.quote(15000L, null, "PREP00000NAT8K"));
+        assertTrue(ex.getMessage().contains("CCF1 configuration unavailable"),
+                "message: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("PREP00000NAT8K"),
+                "message must name the biller: " + ex.getMessage());
+        assertThrows(BillAvenueException.class, () -> service.quote(15000L, null));
     }
 }

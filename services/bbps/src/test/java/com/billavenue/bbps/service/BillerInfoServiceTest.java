@@ -151,6 +151,58 @@ class BillerInfoServiceTest {
                 .thenReturn(ResponseEntity.ok(body));
     }
 
+    // --- resolveAndPersist (remediation guide §2/P0, 2026-12-30) ---------------
+
+    @Test
+    void resolveAndPersist_cacheHit_returnsRow_andNeverCallsUpstream() {
+        final BillerInfo cached = new BillerInfo();
+        cached.setBillerId(BILLER_ID);
+        when(repository.findByBillerId(BILLER_ID))
+                .thenReturn(java.util.Optional.of(cached));
+
+        final java.util.Optional<BillerInfo> result = service.resolveAndPersist(BILLER_ID);
+
+        assertTrue(result.isPresent(), "a cached row must be returned as-is");
+        // the MDM quota is 15 requests per institution per 24 h — a cache hit
+        // must never spend one
+        verify(restTemplate, never()).postForEntity(anyString(), any(), eq(String.class));
+    }
+
+    @Test
+    void resolveAndPersist_cacheMiss_refreshesFromMdm_andPersistsTheRow() {
+        final BillerInfo fresh = new BillerInfo();
+        fresh.setBillerId(BILLER_ID);
+        // 1st read: resolve cache check (miss) · 2nd: addBillerInfo duplicate
+        // check (miss) · 3rd: re-read after the refresh persisted the row
+        when(repository.findByBillerId(BILLER_ID))
+                .thenReturn(java.util.Optional.empty())
+                .thenReturn(java.util.Optional.empty())
+                .thenReturn(java.util.Optional.of(fresh));
+        upstreamReturns(enc(OK_XML));
+
+        final java.util.Optional<BillerInfo> result = service.resolveAndPersist(BILLER_ID);
+
+        assertTrue(result.isPresent(),
+                "the row pulled from the MDM must be persisted and returned");
+        verify(repository).save(any(BillerInfo.class));
+        verify(restTemplate).postForEntity(anyString(), any(), eq(String.class));
+    }
+
+    @Test
+    void resolveAndPersist_mdmUnavailable_returnsEmpty_insteadOfFailing() {
+        when(repository.findByBillerId(BILLER_ID))
+                .thenReturn(java.util.Optional.empty())
+                .thenReturn(java.util.Optional.empty());
+        upstreamReturns(API_ERROR_XML);
+
+        final java.util.Optional<BillerInfo> result = service.resolveAndPersist(BILLER_ID);
+
+        assertTrue(result.isEmpty(),
+                "a failed refresh must degrade to empty, not throw — the caller "
+                        + "keeps its legacy fallback and the MDM quota is not "
+                        + "retried in a loop");
+    }
+
     // --- GET /biller-info/{id} ----------------------------------------------
 
     @Test

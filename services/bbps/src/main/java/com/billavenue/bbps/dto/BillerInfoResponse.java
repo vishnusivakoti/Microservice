@@ -8,6 +8,8 @@ import jakarta.xml.bind.annotation.XmlElement;
 import jakarta.xml.bind.annotation.XmlRootElement;
 import lombok.Data;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 /**
  * MDM biller-info response — legacy-identical JAXB mapping (element names
  * preserved exactly, including legacy typos such as {@code billerFetchRequiremet},
@@ -133,7 +135,51 @@ public class BillerInfoResponse {
         private String billerPlanResponseParams;
 
         @XmlElement(name = "interchangeFeeCCF1")
-        private String interchangeFeeCCF1;
+        private InterchangeFeeCCF1 interchangeFeeCCF1 = new InterchangeFeeCCF1();
+    }
+
+    /**
+     * Structured {@code <interchangeFeeCCF1>} fee block (doc 3578–3585;
+     * remediation-guide §5 / P1 — user decision 2026-12-30).
+     *
+     * <p>Legacy typed this field as a {@code String}, so JAXB collapsed the
+     * nested fee elements to the block's indentation text
+     * ({@code "\n        "}) and the six fee values were lost in JSON even
+     * though the overall response was {@code 000}. The block is now mapped
+     * to this DTO in <b>both</b> directions (JAXB parse of the MDM XML and
+     * Jackson serialisation of {@code GET /biller-info/{id}}), preserving the
+     * decimal fields as text exactly as they arrive ({@code "0.00"}, not
+     * {@code 0.0}).</p>
+     *
+     * <p>The field on {@link Biller} is initialised (never {@code null}) so a
+     * biller whose MDM response carries no fee block serialises as the
+     * documented empty object {@code {"interchangeFeeCCF1":{}}}
+     * ({@code Plan Pull!G4}) instead of {@code null}. The CCF1 fee maths
+     * reads the fees straight from {@code biller_info.raw_response}, so this
+     * DTO is response shape only — it never feeds a calculation.</p>
+     */
+    @Data
+    @XmlAccessorType(XmlAccessType.FIELD)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class InterchangeFeeCCF1 {
+
+        @XmlElement(name = "feeCode")
+        private String feeCode;
+
+        @XmlElement(name = "feeDirection")
+        private String feeDirection;
+
+        @XmlElement(name = "flatFee")
+        private String flatFee;
+
+        @XmlElement(name = "percentFee")
+        private String percentFee;
+
+        @XmlElement(name = "feeMinAmt")
+        private String feeMinAmt;
+
+        @XmlElement(name = "feeMaxAmt")
+        private String feeMaxAmt;
     }
 
     /**

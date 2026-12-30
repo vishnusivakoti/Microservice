@@ -10,35 +10,37 @@ import com.billavenue.bbps.dto.Ccf1PreviewRequest;
 import com.billavenue.bbps.dto.Ccf1PreviewResponse;
 import com.billavenue.bbps.entity.BillerInfo;
 import com.billavenue.bbps.exception.BillAvenueException;
-import com.billavenue.bbps.repository.BillerInfoRepository;
 
 /**
  * CCF1 fee preview — additive route (audit §8, user-approved 2026-12-29):
  * the retailer sees the convenience fee <b>before</b> collecting cash, and
  * the quote is re-verified implicitly at payment time because both paths
- * share the same category resolver and fee sourcing.
+ * share the same metadata resolution, category resolver and fee sourcing.
  *
  * <p>Category resolution and fee sourcing are byte-for-byte the payment
- * path's logic: {@link CCF1CalculationService#resolveMandatoryCategory}
- * (MDM category first, ID-prefix fallback) + {@link
- * CCF1CalculationService#quote} (MDM {@code <interchangeFeeCCF1>} block
- * first, doc defaults 3581–3582 otherwise).</p>
+ * path's logic: {@link BillerInfoService#resolveAndPersist} (cache first,
+ * MDM refresh on a miss — remediation guide §2/P0), {@link
+ * CCF1CalculationService#resolveMandatoryCategory} (MDM category first,
+ * ID-prefix fallback) and {@link CCF1CalculationService#quote} (MDM
+ * {@code <interchangeFeeCCF1>} block only — since 2026-12-30 a missing fee
+ * block is a 400 configuration error, never an example fee, per remediation
+ * guide §4).</p>
  */
 @Service
 public class Ccf1PreviewService {
 
     private static final Logger log = LoggerFactory.getLogger(Ccf1PreviewService.class);
 
-    private final BillerInfoRepository billerInfoRepository;
+    private final BillerInfoService billerInfoService;
     private final CCF1CalculationService ccf1CalculationService;
 
     /**
-     * @param billerInfoRepository cached MDM biller rows
+     * @param billerInfoService    cached MDM biller rows + refresh path
      * @param ccf1CalculationService fee math + category resolver
      */
-    public Ccf1PreviewService(final BillerInfoRepository billerInfoRepository,
+    public Ccf1PreviewService(final BillerInfoService billerInfoService,
                               final CCF1CalculationService ccf1CalculationService) {
-        this.billerInfoRepository = billerInfoRepository;
+        this.billerInfoService = billerInfoService;
         this.ccf1CalculationService = ccf1CalculationService;
     }
 
@@ -62,7 +64,11 @@ public class Ccf1PreviewService {
 
         final String billerId = request.getBillerId().trim();
         final long amount = request.getAmount();
-        final Optional<BillerInfo> info = billerInfoRepository.findById(billerId);
+        // same resolution as the payment path: cache first, MDM refresh on a
+        // miss (remediation guide §2/P0) — the quote must see the same
+        // master data the payment will be judged on
+        final Optional<BillerInfo> resolved = billerInfoService.resolveAndPersist(billerId);
+        final Optional<BillerInfo> info = resolved != null ? resolved : Optional.empty();
         final String mdmCategory = info.isPresent()
                 ? info.get().getBillerCategory() : null;
         final String category = ccf1CalculationService
@@ -84,8 +90,10 @@ public class Ccf1PreviewService {
         }
 
         final String mdmRawXml = info.isPresent() ? info.get().getRawResponse() : null;
+        // throws (400) when the biller has no usable fee block — quoting a
+        // generic fee the CU would reject is worse than quoting nothing
         final CCF1CalculationService.FeeQuote quote =
-                ccf1CalculationService.quote(amount, mdmRawXml);
+                ccf1CalculationService.quote(amount, mdmRawXml, billerId);
 
         response.setCcf1Mandatory(true);
         response.setBillerCategory(category);

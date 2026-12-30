@@ -91,6 +91,9 @@ class BillPaymentServiceTest {
     private BillerInfoRepository billerInfoRepository;
 
     @Mock
+    private BillerInfoService billerInfoService;
+
+    @Mock
     private BillPaymentRepository billPaymentRepository;
 
     @Mock
@@ -134,8 +137,8 @@ class BillPaymentServiceTest {
         config.setDefaultDeviceIp("192.168.2.183");
         config.setDefaultDeviceMac("01-23-45-67-89-ab");
         service = new BillPaymentService(config, encryptionService, new RequestIdGenerator(),
-                restTemplate, billerInfoRepository, billPaymentRepository, userRepository,
-                new ObjectMapper(), smsService, new CCF1CalculationService(),
+                restTemplate, billerInfoRepository, billerInfoService, billPaymentRepository,
+                userRepository, new ObjectMapper(), smsService, new CCF1CalculationService(),
                 validationLinkStore);
     }
 
@@ -437,9 +440,36 @@ class BillPaymentServiceTest {
 
     // --- CCF1 auto-calc (doc 3563–3727, user decision 2026-12-27) --------------
 
+    /**
+     * A biller row whose stored MDM response carries a usable
+     * {@code <interchangeFeeCCF1>} block — since 2026-12-30 this is the only
+     * way a mandatory CCF1 can be calculated (remediation guide §4/P0: no
+     * shared default fees any more), so every auto-calc test supplies the
+     * biller's own fees.
+     */
+    private BillerInfo billerWithFees(final String billerId, final String category,
+                                      final String flatFee, final String percentFee) {
+        final BillerInfo biller = new BillerInfo();
+        biller.setBillerId(billerId);
+        biller.setBillerCategory(category);
+        biller.setRawResponse("<billerInfoResponse><biller><interchangeFeeCCF1>"
+                + "<feeCode>CCF1</feeCode><feeDirection>C2B</feeDirection>"
+                + "<flatFee>" + flatFee + "</flatFee>"
+                + "<percentFee>" + percentFee + "</percentFee>"
+                + "<feeMinAmt>1</feeMinAmt><feeMaxAmt>2147483647</feeMaxAmt>"
+                + "</interchangeFeeCCF1></biller></billerInfoResponse>");
+        return biller;
+    }
+
     @Test
     void payment_ccf1_autoCalculatedForStatBiller_whenAbsent() {
+        // no cache row → the payment path refreshes the master data first
+        // (remediation guide §2) and prices from STAT's own fees:
+        // 10000 × 0.00% + flat 100 = 100 → +18% GST = 118 (doc Ccf1!D6/E6)
         when(billerInfoRepository.findById(anyString())).thenReturn(Optional.empty());
+        when(billerInfoService.resolveAndPersist("STAT00001NATUM"))
+                .thenReturn(Optional.of(
+                        billerWithFees("STAT00001NATUM", "NCMC Recharge", "100", "0.00")));
         upstreamReturns(enc(SUCCESS_XML));
 
         final BillPaymentRequest request = paymentRequestFromFixture();
@@ -450,10 +480,9 @@ class BillPaymentServiceTest {
         service.makePayment(request);
 
         final String xml = capturedRequestXml();
-        // doc worked example (3608–3621): (10000*1.2/100)+100 = 220;
-        // 220 + 18% = 259.6 → floor → 259
-        assertTrue(xml.contains("<CCF1>259</CCF1>"),
-                "CCF1 tag is mandatory for STAT (NCMC) billers — " + xml);
+        assertTrue(xml.contains("<CCF1>118</CCF1>"),
+                "CCF1 tag is mandatory for STAT (NCMC) billers and must use the "
+                        + "biller's own fees — " + xml);
     }
 
     @Test
@@ -493,6 +522,9 @@ class BillPaymentServiceTest {
     @Test
     void payment_ccf1_prepBiller_triggers() {
         when(billerInfoRepository.findById(anyString())).thenReturn(Optional.empty());
+        when(billerInfoService.resolveAndPersist("MPREP0000NAT8K"))
+                .thenReturn(Optional.of(
+                        billerWithFees("MPREP0000NAT8K", "Prepaid Meter", "500", "0.00")));
         upstreamReturns(enc(SUCCESS_XML));
 
         final BillPaymentRequest request = paymentRequestFromFixture();
@@ -502,13 +534,19 @@ class BillPaymentServiceTest {
 
         service.makePayment(request);
 
-        assertTrue(capturedRequestXml().contains("<CCF1>259</CCF1>"),
-                "PREP (Prepaid Meter) billers must gain the CCF1 tag");
+        // biller fees 500 / 0.00% → 500 → +18% = 590
+        assertTrue(capturedRequestXml().contains("<CCF1>590</CCF1>"),
+                "PREP (Prepaid Meter) billers must gain the CCF1 tag priced "
+                        + "from their own fees");
     }
 
     @Test
     void payment_ccf1_natiBiller_triggers() {
         when(billerInfoRepository.findById(anyString())).thenReturn(Optional.empty());
+        when(billerInfoService.resolveAndPersist("NATI00027NATIS"))
+                .thenReturn(Optional.of(
+                        billerWithFees("NATI00027NATIS", "National Pension System",
+                                "100", "1.2")));
         upstreamReturns(enc(SUCCESS_XML));
 
         final BillPaymentRequest request = paymentRequestFromFixture();
@@ -518,6 +556,8 @@ class BillPaymentServiceTest {
 
         service.makePayment(request);
 
+        // doc worked example (3608–3621): (10000*1.2/100)+100 = 220;
+        // 220 + 18% = 259.6 → floor → 259
         assertTrue(capturedRequestXml().contains("<CCF1>259</CCF1>"),
                 "NATI (NPS) billers must gain the CCF1 tag");
     }
@@ -568,27 +608,32 @@ class BillPaymentServiceTest {
     }
 
     @Test
-    void payment_ccf1_mdmFeesAbsentInCachedResponse_fallsBackToDefaults() {
-        // cached biller whose raw_response has no <interchangeFeeCCF1> block
-        // (or no cache at all) → the shared defaults keep applying
+    void payment_ccf1_mdmFeesAbsentInCachedResponse_blocksPayment() {
+        // remediation guide §4/P0 (2026-12-30): a mandatory CCF1 with no
+        // usable <interchangeFeeCCF1> block must NOT be priced with the
+        // shared example fees (100 / 1.2) — for STAT that sent 259 instead
+        // of the doc's 118 and the CU answered E086. The payment now stops
+        // before any upstream call, i.e. before the wallet is debited.
         final BillerInfo biller = new BillerInfo();
         biller.setBillerId("PREP00000NAT8K");
+        biller.setBillerCategory("Prepaid Meter");
         biller.setRawResponse("<billerInfoResponse><biller><billerId>"
                 + "PREP00000NAT8K</billerId></biller></billerInfoResponse>");
         when(billerInfoRepository.findById("PREP00000NAT8K"))
                 .thenReturn(Optional.of(biller));
-        upstreamReturns(enc(SUCCESS_XML));
 
         final BillPaymentRequest request = paymentRequestFromFixture();
         request.setBillerId("PREP00000NAT8K");
         request.getAmountInfo().setAmount(10000L);
         request.getAmountInfo().setCCF1(null);
 
-        service.makePayment(request);
-
-        assertTrue(capturedRequestXml().contains("<CCF1>259</CCF1>"),
-                "without an MDM fee block the defaults must apply — "
-                        + capturedRequestXml());
+        final BillAvenueException ex = assertThrows(BillAvenueException.class,
+                () -> service.makePayment(request));
+        assertTrue(ex.getMessage().contains("CCF1 configuration unavailable"),
+                "the failure must name the configuration problem: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("PREP00000NAT8K"),
+                "the failure must name the biller: " + ex.getMessage());
+        verify(restTemplate, never()).postForEntity(anyString(), any(), eq(String.class));
     }
 
     // --- CCF1 "0" placeholder fix (2026-12-29, user-approved) -----------------
@@ -600,6 +645,9 @@ class BillPaymentServiceTest {
         // answered E086 "CCF1 mismatch" — for MANDATORY categories "0" is
         // treated as absent and the fee is computed
         when(billerInfoRepository.findById(anyString())).thenReturn(Optional.empty());
+        when(billerInfoService.resolveAndPersist("PREP00000NAT8K"))
+                .thenReturn(Optional.of(
+                        billerWithFees("PREP00000NAT8K", "Prepaid Meter", "500", "0.00")));
         upstreamReturns(enc(SUCCESS_XML));
 
         final BillPaymentRequest request = paymentRequestFromFixture();
@@ -610,11 +658,10 @@ class BillPaymentServiceTest {
         service.makePayment(request);
 
         final String xml = capturedRequestXml();
-        // default fees on 15000: (15000*1.2/100)+100 = 280;
-        // 280 + 18% = 330.4 → floor → 330
-        assertTrue(xml.contains("<CCF1>330</CCF1>"),
+        // PREP's own fees on 15000: flat 500 + 0.00% → 500 → +18% = 590
+        assertTrue(xml.contains("<CCF1>590</CCF1>"),
                 "a '0' placeholder on a CCF1-MANDATORY biller must be "
-                        + "recalculated — " + xml);
+                        + "recalculated from the biller's fees — " + xml);
         assertTrue(!xml.contains("<CCF1>0</CCF1>"),
                 "the placeholder must not reach the CU — " + xml);
     }
@@ -668,9 +715,8 @@ class BillPaymentServiceTest {
         // doc 3566–3568: applicability is by CATEGORY — a cached biller whose
         // ID carries no STAT/PREP/NATI prefix still auto-calcs when its MDM
         // biller_category says Prepaid Meter (prefix can no longer miss)
-        final BillerInfo biller = new BillerInfo();
-        biller.setBillerId("XYZ00000NAT01");
-        biller.setBillerCategory("Prepaid Meter");
+        final BillerInfo biller =
+                billerWithFees("XYZ00000NAT01", "Prepaid Meter", "100", "0.00");
         when(billerInfoRepository.findById("XYZ00000NAT01"))
                 .thenReturn(Optional.of(biller));
         upstreamReturns(enc(SUCCESS_XML));
@@ -683,7 +729,8 @@ class BillPaymentServiceTest {
         service.makePayment(request);
 
         final String xml = capturedRequestXml();
-        assertTrue(xml.contains("<CCF1>259</CCF1>"),
+        // 10000 × 0.00% + flat 100 = 100 → +18% = 118
+        assertTrue(xml.contains("<CCF1>118</CCF1>"),
                 "MDM category must win over the missing prefix — " + xml);
     }
 
@@ -737,8 +784,11 @@ class BillPaymentServiceTest {
     // --- validation→payment link (E136 fix, live-proven 2026-12-28) ----------
 
     private BillerInfo validationMandatoryBiller() {
-        final BillerInfo biller = new BillerInfo();
-        biller.setBillerId("PREP00000NAT8K");
+        // carries PREP's own fee block too: a payment for this biller always
+        // reaches the mandatory-CCF1 calculation, which since 2026-12-30
+        // refuses to run without the biller's fees (remediation guide §4)
+        final BillerInfo biller = billerWithFees(
+                "PREP00000NAT8K", "Prepaid Meter", "500", "0.00");
         biller.setBillerAdhoc("true");
         biller.setBillerFetchRequirement("NOT_SUPPORTED");
         biller.setBillerSupportBillValidation("MANDATORY");
@@ -1198,7 +1248,7 @@ class BillPaymentServiceTest {
     }
 
     @Test
-    void payment_paidAmount_overridesAmountInfo_andBothNewFieldsStayOffTheWire() {
+    void payment_paidAmount_overridesAmountInfo_paidAmountOffWire_planDetailsForwarded() {
         when(billerInfoRepository.findById(BILLER_ID)).thenReturn(Optional.empty());
         upstreamReturns(enc(SUCCESS_XML));
 
@@ -1218,9 +1268,24 @@ class BillPaymentServiceTest {
         assertFalse(xml.contains("paidAmount"),
                 "paidAmount is JSON-only — never marshalled to BillAvenue");
         assertFalse(xml.contains("planDetailsType"),
-                "planDetailsType is JSON-only — never marshalled to BillAvenue");
-        assertFalse(xml.contains("<planDetails>"),
-                "planDetailsType is accepted but NOT forwarded (legacy never sent it)");
+                "planDetailsType is the JSON key — only its value is forwarded");
+        // remediation guide §6/§8 (2026-12-30): the selected plan is
+        // preserved on the wire, in the doc's own nesting/case (Val&Pay!F3)
+        assertTrue(xml.contains("<planDetails><Id>303</Id><type>RECOMMENDED</type></planDetails>"),
+                "planDetailsType must be forwarded as <planDetails> — " + xml);
+    }
+
+    @Test
+    void payment_withoutPlan_neverMarshalsPlanDetails_byteIdenticalToLegacy() {
+        // the absent case stays byte-pinned: no plan in the body → no
+        // <planDetails> element at all (NON_NULL), so legacy captures hold
+        when(billerInfoRepository.findById(BILLER_ID)).thenReturn(Optional.empty());
+        upstreamReturns(enc(SUCCESS_XML));
+
+        service.makePayment(paymentRequestFromFixture());
+
+        assertFalse(capturedRequestXml().contains("<planDetails>"),
+                "no plan supplied → the element must stay off the wire");
     }
 
     @Test

@@ -19,25 +19,25 @@ import com.billavenue.bbps.dto.Ccf1PreviewRequest;
 import com.billavenue.bbps.dto.Ccf1PreviewResponse;
 import com.billavenue.bbps.entity.BillerInfo;
 import com.billavenue.bbps.exception.BillAvenueException;
-import com.billavenue.bbps.repository.BillerInfoRepository;
 
 /**
  * Unit tests for {@link Ccf1PreviewService} — input contract (400 via
- * {@link BillAvenueException}), MDM-vs-default fee sourcing, the
- * MDM-category-first applicability rule (audit P1) and the non-mandatory
- * shape. Fee math itself is pinned in {@code CCF1CalculationServiceTest}.
+ * {@link BillAvenueException}), the shared cache→MDM resolution, MDM-fee-only
+ * sourcing, the MDM-category-first applicability rule (audit P1) and the
+ * non-mandatory shape. Fee math itself is pinned in
+ * {@code CCF1CalculationServiceTest}.
  */
 @ExtendWith(MockitoExtension.class)
 class Ccf1PreviewServiceTest {
 
     @Mock
-    private BillerInfoRepository billerInfoRepository;
+    private BillerInfoService billerInfoService;
 
     private Ccf1PreviewService service;
 
     @BeforeEach
     void setUp() {
-        service = new Ccf1PreviewService(billerInfoRepository,
+        service = new Ccf1PreviewService(billerInfoService,
                 new CCF1CalculationService());
     }
 
@@ -77,7 +77,7 @@ class Ccf1PreviewServiceTest {
         biller.setRawResponse("<billerInfoResponse><biller><interchangeFeeCCF1>"
                 + "<flatFee>500</flatFee><percentFee>0.00</percentFee>"
                 + "</interchangeFeeCCF1></biller></billerInfoResponse>");
-        when(billerInfoRepository.findById("PREP00000NAT8K"))
+        when(billerInfoService.resolveAndPersist("PREP00000NAT8K"))
                 .thenReturn(Optional.of(biller));
 
         final Ccf1PreviewResponse response =
@@ -94,21 +94,21 @@ class Ccf1PreviewServiceTest {
     }
 
     @Test
-    void preview_uncachedPrepBiller_prefixFallback_defaultsQuote() {
-        // not cached → MDM category unavailable → STAT/PREP/NATI prefix
-        // fallback; no MDM fee block → doc defaults (100 / 1.2)
-        when(billerInfoRepository.findById("PREP00000NAT8K"))
+    void preview_uncachedBiller_withoutFeeBlock_isRefused() {
+        // remediation guide §4/§5 (2026-12-30): no generic fee quote. An
+        // uncached biller whose MDM refresh brought no usable
+        // <interchangeFeeCCF1> block is refused with the configuration
+        // error instead of being quoted the doc's example fees — the CU
+        // rejects those with E086 anyway (STAT: 259 vs 118).
+        when(billerInfoService.resolveAndPersist("PREP00000NAT8K"))
                 .thenReturn(Optional.empty());
 
-        final Ccf1PreviewResponse response =
-                service.preview(request("PREP00000NAT8K", 10000L));
-
-        assertTrue(response.isCcf1Mandatory());
-        // prefix-resolved category is reported even when MDM is unavailable
-        assertEquals("Prepaid Meter", response.getBillerCategory());
-        assertEquals("DEFAULT", response.getFeeSource());
-        assertEquals("259", response.getCcf1()); // doc worked example 3613–3621
-        assertEquals(10259L, response.getTotalAmount());
+        final BillAvenueException ex = assertThrows(BillAvenueException.class,
+                () -> service.preview(request("PREP00000NAT8K", 10000L)));
+        assertTrue(ex.getMessage().contains("CCF1 configuration unavailable"),
+                "the failure must name the configuration problem: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("PREP00000NAT8K"),
+                "the failure must name the biller: " + ex.getMessage());
     }
 
     @Test
@@ -116,7 +116,7 @@ class Ccf1PreviewServiceTest {
         final BillerInfo biller = new BillerInfo();
         biller.setBillerId("DELECTRICITY01");
         biller.setBillerCategory("Electricity");
-        when(billerInfoRepository.findById("DELECTRICITY01"))
+        when(billerInfoService.resolveAndPersist("DELECTRICITY01"))
                 .thenReturn(Optional.of(biller));
 
         final Ccf1PreviewResponse response =
