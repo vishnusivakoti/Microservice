@@ -1,5 +1,6 @@
 # --- secrets: never committed ---
 docker/.env
+docker/.env.*
 docker/config/*
 !docker/config/.gitkeep
 
